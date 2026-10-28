@@ -1,0 +1,33 @@
+CXX      ?= g++
+CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic -Iinclude -MMD -MP
+LIB_SRC  := src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp
+LIB_OBJ  := $(LIB_SRC:src/%.cpp=build/%.o)
+
+all: bminor
+
+build/%.o: src/%.cpp
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+bminor: $(LIB_OBJ) build/main.o
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+build/test_main.o: tests/test_main.cpp
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+run_tests: $(LIB_OBJ) build/test_main.o
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+ll1check: tools/ll1check.cpp
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+test: run_tests
+	./run_tests
+
+clean:
+	rm -rf build bminor run_tests ll1check ll1check.d
+
+-include $(wildcard build/*.d)
+
+.PHONY: all test clean
