@@ -1,0 +1,9 @@
+build/
+bminor
+run_tests
+ll1check
+*.o
+*.d
+*.html
+!docs/samples/*.html
+ll1check.d
