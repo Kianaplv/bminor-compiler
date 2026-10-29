@@ -7,3 +7,4 @@
 *.d
 *.html
 !docs/samples/*.html
+.DS_Store
