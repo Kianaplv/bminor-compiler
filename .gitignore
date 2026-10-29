@@ -1,9 +1,9 @@
-build/
-bminor
-run_tests
-ll1check
+/build/
+/bminor
+/run_tests
+/ll1check
+/ll1check.d
 *.o
 *.d
 *.html
 !docs/samples/*.html
-ll1check.d
