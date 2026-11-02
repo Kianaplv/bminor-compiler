@@ -1,0 +1,167 @@
+== NULLABLE / FIRST / FOLLOW ==
+program
+  FIRST : EOF  IDENT
+  FOLLOW: $
+decl_list   [nullable]
+  FIRST : IDENT
+  FOLLOW: EOF
+decl
+  FIRST : IDENT
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  EOF  IDENT  INT_LIT  STRING_LIT
+decl_tail
+  FIRST : 'array'  'boolean'  'char'  'function'  'integer'  'string'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  EOF  IDENT  INT_LIT  STRING_LIT
+func_body
+  FIRST : ';'  '='
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  EOF  IDENT  INT_LIT  STRING_LIT
+opt_params   [nullable]
+  FIRST : IDENT
+  FOLLOW: ')'
+param_list
+  FIRST : IDENT
+  FOLLOW: ')'
+param_rest   [nullable]
+  FIRST : ','
+  FOLLOW: ')'
+param
+  FIRST : IDENT
+  FOLLOW: ')'  ','
+return_type
+  FIRST : 'array'  'boolean'  'char'  'integer'  'string'  'void'
+  FOLLOW: '('
+type_spec
+  FIRST : 'array'  'boolean'  'char'  'integer'  'string'
+  FOLLOW: '('  ')'  ','  ';'  '='
+opt_init   [nullable]
+  FIRST : '='
+  FOLLOW: ';'
+initializer
+  FIRST : '!'  '('  '-'  '{'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ','  ';'  '}'
+opt_init_list   [nullable]
+  FIRST : '!'  '('  '-'  '{'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '}'
+init_list
+  FIRST : '!'  '('  '-'  '{'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '}'
+init_rest   [nullable]
+  FIRST : ','
+  FOLLOW: '}'
+block
+  FIRST : '{'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  EOF  IDENT  INT_LIT  STRING_LIT
+stmt_list   [nullable]
+  FIRST : '!'  '('  '-'  'for'  'if'  'print'  'return'  'while'  '{'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '}'
+statement
+  FIRST : '!'  '('  '-'  'for'  'if'  'print'  'return'  'while'  '{'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+if_stmt
+  FIRST : 'if'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+else_part   [nullable]
+  FIRST : 'else'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+for_stmt
+  FIRST : 'for'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+while_stmt
+  FIRST : 'while'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+print_stmt
+  FIRST : 'print'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+return_stmt
+  FIRST : 'return'
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+expr_stmt
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!'  '('  '-'  'else'  'for'  'if'  'print'  'return'  'while'  '{'  '}'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+opt_expr   [nullable]
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ';'  ']'
+opt_expr_list   [nullable]
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ';'
+expr_list
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ';'
+expr_rest   [nullable]
+  FIRST : ','
+  FOLLOW: ')'  ';'
+expr
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ','  ';'  ']'  '}'
+assignment
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ','  ';'  ']'  '}'
+assign_tail   [nullable]
+  FIRST : '='
+  FOLLOW: ')'  ','  ';'  ']'  '}'
+logical_or
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ','  ';'  '='  ']'  '}'
+or_tail   [nullable]
+  FIRST : '||'
+  FOLLOW: ')'  ','  ';'  '='  ']'  '}'
+logical_and
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: ')'  ','  ';'  '='  ']'  '||'  '}'
+and_tail   [nullable]
+  FIRST : '&&'
+  FOLLOW: ')'  ','  ';'  '='  ']'  '||'  '}'
+comparison
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '&&'  ')'  ','  ';'  '='  ']'  '||'  '}'
+cmp_tail   [nullable]
+  FIRST : '!='  '<'  '<='  '=='  '>'  '>='
+  FOLLOW: '&&'  ')'  ','  ';'  '='  ']'  '||'  '}'
+cmp_op
+  FIRST : '!='  '<'  '<='  '=='  '>'  '>='
+  FOLLOW: '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+additive
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '&&'  ')'  ','  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+add_tail   [nullable]
+  FIRST : '+'  '-'
+  FOLLOW: '!='  '&&'  ')'  ','  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+add_op
+  FIRST : '+'  '-'
+  FOLLOW: '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+multiplicative
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '&&'  ')'  '+'  ','  '-'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+mul_tail   [nullable]
+  FIRST : '%'  '*'  '/'
+  FOLLOW: '!='  '&&'  ')'  '+'  ','  '-'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+mul_op
+  FIRST : '%'  '*'  '/'
+  FOLLOW: '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+power
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '%'  '&&'  ')'  '*'  '+'  ','  '-'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+pow_tail   [nullable]
+  FIRST : '^'
+  FOLLOW: '!='  '%'  '&&'  ')'  '*'  '+'  ','  '-'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '||'  '}'
+unary
+  FIRST : '!'  '('  '-'  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '%'  '&&'  ')'  '*'  '+'  ','  '-'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '^'  '||'  '}'
+postfix
+  FIRST : '('  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '%'  '&&'  ')'  '*'  '+'  ','  '-'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '^'  '||'  '}'
+postfix_tail   [nullable]
+  FIRST : '('  '++'  '--'  '['
+  FOLLOW: '!='  '%'  '&&'  ')'  '*'  '+'  ','  '-'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  ']'  '^'  '||'  '}'
+primary
+  FIRST : '('  BOOL_LIT  CHAR_LIT  IDENT  INT_LIT  STRING_LIT
+  FOLLOW: '!='  '%'  '&&'  '('  ')'  '*'  '+'  '++'  ','  '-'  '--'  '/'  ';'  '<'  '<='  '='  '=='  '>'  '>='  '['  ']'  '^'  '||'  '}'
+
+== LL(1) conflicts ==
+conflict in 'statement' on {IDENT}
+    alt 7: decl
+    alt 8: expr_stmt
+conflict in 'else_part' on {'else'}
+    alt 1: 'else' statement
+    alt 2: eps
+Number of LL(1) conflicts: 2
+52 non-terminals checked.
