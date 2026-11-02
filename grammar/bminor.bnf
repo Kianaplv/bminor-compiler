@@ -1,0 +1,71 @@
+# B-Minor grammar in plain BNF (no {} or []), used by tools/ll1check.cpp to compute
+# FIRST / FOLLOW sets and to look for LL(1) conflicts.
+#   - 'text'  : terminal written literally (keywords, operators, delimiters)
+#   - UPPER   : terminal token class (IDENT, INT_LIT, CHAR_LIT, STRING_LIT, BOOL_LIT, EOF)
+#   - lower   : non-terminal;   eps : the empty string
+# This is the EBNF of docs/GRAMMAR.md with every {X} / [X] replaced by a helper
+# non-terminal (the right-recursive rewriting that also removes left recursion).
+
+program        ::= decl_list EOF
+decl_list      ::= decl decl_list | eps
+
+decl           ::= IDENT ':' decl_tail
+decl_tail      ::= 'function' return_type '(' opt_params ')' func_body
+                 | type_spec opt_init ';'
+func_body      ::= ';' | '=' block
+opt_params     ::= param_list | eps
+param_list     ::= param param_rest
+param_rest     ::= ',' param param_rest | eps
+param          ::= IDENT ':' type_spec
+return_type    ::= type_spec | 'void'
+type_spec      ::= 'integer' | 'boolean' | 'char' | 'string'
+                 | 'array' '[' opt_expr ']' type_spec
+opt_init       ::= '=' initializer | eps
+initializer    ::= expr | '{' opt_init_list '}'
+opt_init_list  ::= init_list | eps
+init_list      ::= initializer init_rest
+init_rest      ::= ',' initializer init_rest | eps
+
+block          ::= '{' stmt_list '}'
+stmt_list      ::= statement stmt_list | eps
+statement      ::= block | if_stmt | for_stmt | while_stmt | print_stmt | return_stmt
+                 | decl | expr_stmt
+if_stmt        ::= 'if' '(' expr ')' statement else_part
+else_part      ::= 'else' statement | eps
+for_stmt       ::= 'for' '(' opt_expr ';' opt_expr ';' opt_expr ')' statement
+while_stmt     ::= 'while' '(' expr ')' statement
+print_stmt     ::= 'print' opt_expr_list ';'
+return_stmt    ::= 'return' opt_expr ';'
+expr_stmt      ::= expr ';'
+
+opt_expr       ::= expr | eps
+opt_expr_list  ::= expr_list | eps
+expr_list      ::= expr expr_rest
+expr_rest      ::= ',' expr expr_rest | eps
+
+expr           ::= assignment
+assignment     ::= logical_or assign_tail
+assign_tail    ::= '=' assignment | eps
+logical_or     ::= logical_and or_tail
+or_tail        ::= '||' logical_and or_tail | eps
+logical_and    ::= comparison and_tail
+and_tail       ::= '&&' comparison and_tail | eps
+comparison     ::= additive cmp_tail
+cmp_tail       ::= cmp_op additive cmp_tail | eps
+cmp_op         ::= '<' | '<=' | '>' | '>=' | '==' | '!='
+additive       ::= multiplicative add_tail
+add_tail       ::= add_op multiplicative add_tail | eps
+add_op         ::= '+' | '-'
+multiplicative ::= power mul_tail
+mul_tail       ::= mul_op power mul_tail | eps
+mul_op         ::= '*' | '/' | '%'
+power          ::= unary pow_tail
+pow_tail       ::= '^' power | eps
+unary          ::= '-' unary | '!' unary | postfix
+postfix        ::= primary postfix_tail
+postfix_tail   ::= '[' expr ']' postfix_tail
+                 | '(' opt_expr_list ')' postfix_tail
+                 | '++' postfix_tail
+                 | '--' postfix_tail
+                 | eps
+primary        ::= INT_LIT | CHAR_LIT | STRING_LIT | BOOL_LIT | IDENT | '(' expr ')'
