@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>examples/errors_syntax.bm</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--kw:#0b3fae;--ty:#007c80;--fn:#8a6500;--lit:#c25b00;--str:#2a7d2e;--op:#6b7280;--cm:#7a828c;--err:#d1242f;}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--kw:#79a8ff;--ty:#4fd1d1;--fn:#f2cc60;--lit:#ffa657;--str:#7ee787;--op:#9aa4b2;--cm:#8b949e;--err:#ff7b72;}}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;margin:2rem;}
+pre{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:14px;line-height:1.5;padding:1rem;border:1px solid var(--op);border-radius:6px;overflow:auto;}
+.kw{color:var(--kw);font-weight:bold}.ty{color:var(--ty)}.id{color:var(--fg)}.fn{color:var(--fn)}.lit{color:var(--lit)}.str{color:var(--str)}.op,.pn{color:var(--op)}.cm{color:var(--cm);font-style:italic}.err{color:var(--err);text-decoration:underline wavy var(--err)}
+.legend span{margin-right:1rem;font-family:monospace}.diags{color:var(--err);font-family:monospace;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>examples/errors_syntax.bm</h1>
+<pre class="code"><span class="id">a</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="err">;</span>
+<span class="id">b</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">42</span><span class="pn">;</span>
+<span class="fn">f</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="kw">if</span> <span class="pn">(</span><span class="id">n</span> <span class="op">&gt;</span> <span class="lit">0</span> <span class="err">{</span>
+        <span class="kw">return</span> <span class="id">n</span><span class="pn">;</span>
+    <span class="pn">}</span>
+    <span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">3</span>
+    <span class="err">y</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">4</span><span class="pn">;</span>
+    <span class="kw">print</span> <span class="id">x</span> <span class="err">y</span><span class="pn">;</span>
+    <span class="kw">while</span> <span class="err">n</span> <span class="op">&lt;</span> <span class="lit">3</span><span class="pn">)</span> <span class="id">n</span><span class="op">++</span><span class="pn">;</span>
+    <span class="id">z</span> <span class="op">=</span> <span class="pn">(</span><span class="lit">1</span> <span class="op">+</span> <span class="err">;</span>
+    <span class="kw">return</span> <span class="lit">0</span><span class="pn">;</span>
+<span class="pn">}</span>
+<span class="fn">g</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">p</span><span class="pn">:</span> <span class="err">,</span> <span class="id">q</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span> <span class="kw">return</span> <span class="id">q</span><span class="pn">;</span> <span class="pn">}</span>
+<span class="id">h</span><span class="pn">:</span> <span class="kw">function</span> <span class="err">(</span><span class="id">m</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span> <span class="kw">return</span> <span class="id">m</span><span class="pn">;</span> <span class="pn">}</span>
+<span class="id">k</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">7</span><span class="pn">;</span>
+<span class="err">w</span> <span class="op">=</span> <span class="lit">5</span><span class="pn">;</span>
+<span class="err">}</span>
+</pre>
+<h2>Diagnostics</h2>
+<div class="diags">examples/errors_syntax.bm:1:14: error: expected an expression, got ';' [syntax]
+examples/errors_syntax.bm:4:14: error: expected ')' after the condition, got '{' [syntax]
+examples/errors_syntax.bm:7:19: error: expected ';' after the declaration, got identifier 'y' [syntax]
+examples/errors_syntax.bm:9:12: error: expected ';' after the print statement, got identifier 'y' [syntax]
+examples/errors_syntax.bm:10:11: error: expected '(' after 'while', got identifier 'n' [syntax]
+examples/errors_syntax.bm:11:14: error: expected an expression, got ';' [syntax]
+examples/errors_syntax.bm:14:25: error: expected a type (integer, boolean, char, string or array), got ',' [syntax]
+examples/errors_syntax.bm:15:13: error: expected a type (integer, boolean, char, string or array), got '(' [syntax]
+examples/errors_syntax.bm:17:1: error: expected a declaration of the form 'name: type [= value];' at top level, got identifier 'w' [syntax]
+examples/errors_syntax.bm:18:1: error: unmatched '}' [syntax]
+</div>
+<p class="legend"><span class="kw">keyword</span><span class="ty">type</span><span class="id">variable</span><span class="fn">function</span><span class="lit">number / boolean</span><span class="str">string / char</span><span class="op">operator</span><span class="cm">comment</span><span class="err">error</span></p>
+</body>
+</html>

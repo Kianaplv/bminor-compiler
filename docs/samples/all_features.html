@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>examples/all_features.bm</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--kw:#0b3fae;--ty:#007c80;--fn:#8a6500;--lit:#c25b00;--str:#2a7d2e;--op:#6b7280;--cm:#7a828c;--err:#d1242f;}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--kw:#79a8ff;--ty:#4fd1d1;--fn:#f2cc60;--lit:#ffa657;--str:#7ee787;--op:#9aa4b2;--cm:#8b949e;--err:#ff7b72;}}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;margin:2rem;}
+pre{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:14px;line-height:1.5;padding:1rem;border:1px solid var(--op);border-radius:6px;overflow:auto;}
+.kw{color:var(--kw);font-weight:bold}.ty{color:var(--ty)}.id{color:var(--fg)}.fn{color:var(--fn)}.lit{color:var(--lit)}.str{color:var(--str)}.op,.pn{color:var(--op)}.cm{color:var(--cm);font-style:italic}.err{color:var(--err);text-decoration:underline wavy var(--err)}
+.legend span{margin-right:1rem;font-family:monospace}.diags{color:var(--err);font-family:monospace;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>examples/all_features.bm</h1>
+<pre class="code"><span class="cm">/* B-Minor feature tour:
+   declarations, arrays, control flow, operators, literals */</span>
+
+<span class="id">limit</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">10</span><span class="pn">;</span>
+<span class="id">greeting</span><span class="pn">:</span> <span class="ty">string</span> <span class="op">=</span> <span class="str">&quot;hello\tworld\n&quot;</span><span class="pn">;</span>
+<span class="id">initial</span><span class="pn">:</span> <span class="ty">char</span> <span class="op">=</span> <span class="str">'x'</span><span class="pn">;</span>
+<span class="id">flag</span><span class="pn">:</span> <span class="ty">boolean</span> <span class="op">=</span> <span class="lit">true</span><span class="pn">;</span>
+<span class="id">primes</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">5</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="lit">2</span><span class="pn">,</span> <span class="lit">3</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">,</span> <span class="lit">7</span><span class="pn">,</span> <span class="lit">11</span><span class="pn">}</span><span class="pn">;</span>
+<span class="id">grid</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="pn">{</span><span class="lit">1</span><span class="pn">,</span> <span class="lit">2</span><span class="pn">}</span><span class="pn">,</span> <span class="pn">{</span><span class="lit">3</span><span class="pn">,</span> <span class="lit">4</span><span class="pn">}</span><span class="pn">}</span><span class="pn">;</span>
+
+<span class="fn">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span><span class="pn">;</span>          <span class="cm">// prototype</span>
+
+<span class="fn">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="kw">return</span> <span class="id">x</span> <span class="op">*</span> <span class="id">x</span><span class="pn">;</span>
+<span class="pn">}</span>
+
+<span class="fn">sum</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">a</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="pn">]</span> <span class="ty">integer</span><span class="pn">,</span> <span class="id">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="id">total</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
+    <span class="id">i</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="kw">for</span> <span class="pn">(</span><span class="id">i</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span> <span class="id">i</span> <span class="op">&lt;</span> <span class="id">n</span><span class="pn">;</span> <span class="id">i</span><span class="op">++</span><span class="pn">)</span> <span class="pn">{</span>
+        <span class="id">total</span> <span class="op">=</span> <span class="id">total</span> <span class="op">+</span> <span class="id">a</span><span class="pn">[</span><span class="id">i</span><span class="pn">]</span><span class="pn">;</span>
+    <span class="pn">}</span>
+    <span class="kw">return</span> <span class="id">total</span><span class="pn">;</span>
+<span class="pn">}</span>
+
+<span class="fn">main</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="id">count</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
+    <span class="kw">while</span> <span class="pn">(</span><span class="id">count</span> <span class="op">&lt;</span> <span class="id">limit</span> <span class="op">&amp;&amp;</span> <span class="op">!</span><span class="pn">(</span><span class="id">flag</span> <span class="op">==</span> <span class="lit">false</span><span class="pn">)</span><span class="pn">)</span> <span class="pn">{</span>
+        <span class="kw">if</span> <span class="pn">(</span><span class="id">count</span> <span class="op">%</span> <span class="lit">2</span> <span class="op">==</span> <span class="lit">0</span><span class="pn">)</span> <span class="kw">print</span> <span class="id">count</span><span class="pn">,</span> <span class="str">&quot; is even\n&quot;</span><span class="pn">;</span>
+        <span class="kw">else</span> <span class="kw">print</span> <span class="id">count</span><span class="pn">,</span> <span class="str">&quot; is odd\n&quot;</span><span class="pn">;</span>
+        <span class="id">count</span><span class="op">++</span><span class="pn">;</span>
+    <span class="pn">}</span>
+    <span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="op">-</span><span class="lit">2</span> <span class="op">^</span> <span class="lit">3</span> <span class="op">^</span> <span class="lit">2</span> <span class="op">+</span> <span class="lit">10</span> <span class="op">/</span> <span class="lit">3</span> <span class="op">-</span> <span class="lit">1</span><span class="pn">;</span>
+    <span class="id">y</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="id">y</span> <span class="op">=</span> <span class="id">x</span> <span class="op">=</span> <span class="fn">square</span><span class="pn">(</span><span class="lit">3</span><span class="pn">)</span><span class="pn">;</span>
+    <span class="kw">print</span> <span class="fn">sum</span><span class="pn">(</span><span class="id">primes</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">)</span><span class="pn">,</span> <span class="id">greeting</span><span class="pn">,</span> <span class="id">initial</span><span class="pn">,</span> <span class="str">'\n'</span><span class="pn">;</span>
+    <span class="kw">for</span> <span class="pn">(</span><span class="pn">;</span><span class="pn">;</span><span class="pn">)</span> <span class="pn">{</span> <span class="kw">return</span> <span class="lit">0</span><span class="pn">;</span> <span class="pn">}</span>
+<span class="pn">}</span>
+</pre>
+<p class="legend"><span class="kw">keyword</span><span class="ty">type</span><span class="id">variable</span><span class="fn">function</span><span class="lit">number / boolean</span><span class="str">string / char</span><span class="op">operator</span><span class="cm">comment</span><span class="err">error</span></p>
+</body>
+</html>
