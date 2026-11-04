@@ -29,6 +29,4 @@ make ll1check   # ابزار محاسبه‌ی FIRST/FOLLOW و تعارض‌ها
 
 زبان طبق مشخصات B-Minor کتاب *Introduction to Compilers and Language Design* (Thain) و مثال‌های فایل پروژه پیاده شده:
 اعلان‌ها به شکل `name: type [= value];`، توابع `f: function ret (params) = { ... }`، آرایه‌ها
-`array [n] type`، دستورهای `if/else for while print return`، و عملگرهای `^ * / % + - < <= > >= == != && || ! ++ -- =`.
-اگر مشخصات درس تفاوتی دارد (مثلاً نوع `float`، کلمه‌ی `auto`، یا شکل `print`)، جای تغییر مشخص است:
-جدول کلمات کلیدی در `src/lexer.cpp` (`keywordTable`)، قاعده‌های گرامر در `src/parser.cpp` و `docs/GRAMMAR.md`.
+`array [n] type`، دستورهای `if/else for while print return`، و عملگرهای `^ * / % + - < <= > >= == != && || ! ++ -- =`
