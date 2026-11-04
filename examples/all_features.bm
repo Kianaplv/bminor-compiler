@@ -1,0 +1,38 @@
+/* B-Minor feature tour:
+   declarations, arrays, control flow, operators, literals */
+
+limit: integer = 10;
+greeting: string = "hello\tworld\n";
+initial: char = 'x';
+flag: boolean = true;
+primes: array [5] integer = {2, 3, 5, 7, 11};
+grid: array [2] array [2] integer = {{1, 2}, {3, 4}};
+
+square: function integer (x: integer);          // prototype
+
+square: function integer (x: integer) = {
+    return x * x;
+}
+
+sum: function integer (a: array [] integer, n: integer) = {
+    total: integer = 0;
+    i: integer;
+    for (i = 0; i < n; i++) {
+        total = total + a[i];
+    }
+    return total;
+}
+
+main: function integer () = {
+    count: integer = 0;
+    while (count < limit && !(flag == false)) {
+        if (count % 2 == 0) print count, " is even\n";
+        else print count, " is odd\n";
+        count++;
+    }
+    x: integer = -2 ^ 3 ^ 2 + 10 / 3 - 1;
+    y: integer;
+    y = x = square(3);
+    print sum(primes, 5), greeting, initial, '\n';
+    for (;;) { return 0; }
+}
