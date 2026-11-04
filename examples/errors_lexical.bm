@@ -1,0 +1,8 @@
+x: integer = 5@;          /* '@' is not a B-Minor token */
+y: integer = 10;          /* scanned correctly */
+s: string = "never closed;
+c: char = 'ab';
+d: char = '';
+t: boolean = a & b;
+z: integer = 1;
+/* this block comment never ends

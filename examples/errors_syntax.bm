@@ -1,0 +1,18 @@
+a: integer = ;
+b: integer = 42;
+f: function integer (n: integer) = {
+    if (n > 0 {
+        return n;
+    }
+    x: integer = 3
+    y: integer = 4;
+    print x y;
+    while n < 3) n++;
+    z = (1 + ;
+    return 0;
+}
+g: function integer (p: , q: integer) = { return q; }
+h: function (m: integer) = { return m; }
+k: integer = 7;
+w = 5;
+}
