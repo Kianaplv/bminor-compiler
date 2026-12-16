@@ -108,14 +108,30 @@ bool Parser::match(TokenKind k) {
     return true;
 }
 
-void Parser::report(const std::string& msg, const SourceLoc& at, std::size_t tokenOffset) {
+void Parser::report(const std::string& msg, const SourceLoc& at, std::size_t tokenOffset,
+                    const char* code) {
     if (tokenOffset == lastErrOffset_) return;   // one message per offending token
     lastErrOffset_ = tokenOffset;
-    diags_.error(DiagKind::Syntax, at, tokenOffset, msg);
+    // Underline the offending token; an insertion point (missing token) gets length 1.
+    std::size_t length = 1;
+    if (at.offset == tokenOffset) {
+        auto it = std::lower_bound(toks_.begin(), toks_.end(), tokenOffset,
+                                   [](const Token& t, std::size_t off) { return t.loc.offset < off; });
+        if (it != toks_.end() && it->loc.offset == tokenOffset && !it->lexeme.empty())
+            length = static_cast<std::size_t>(utf8Length(it->lexeme));
+    }
+    Diagnostic& d = diags_.report(DiagKind::Syntax, Severity::Error, at, length, code, msg);
+    d.tokenOffset = tokenOffset;
+}
+
+std::size_t Parser::prevEnd() const {
+    if (pos_ == 0) return peek().loc.offset;
+    const Token& prev = toks_[pos_ - 1];
+    return prev.loc.offset + prev.lexeme.size();
 }
 
 void Parser::fail(const std::string& msg) {
-    report(msg, peek().loc, peek().loc.offset);
+    report(msg, peek().loc, peek().loc.offset, "unexpected-token");
     throw ParseError{};
 }
 
@@ -149,7 +165,8 @@ bool Parser::lexicalDamageBeforeCurrent() const {
 void Parser::expectClose(TokenKind k, const std::string& what) {
     if (match(k)) return;
     if (lexicalDamageBeforeCurrent()) return;   // a lexical error already explains the gap
-    report("expected " + what + ", got " + describe(peek()), endOfPrevious(), peek().loc.offset);
+    report("expected " + what + ", got " + describe(peek()), endOfPrevious(), peek().loc.offset,
+           "missing-delimiter");
 }
 
 // ----------------------------------------------------------------- recovery
@@ -221,7 +238,7 @@ std::unique_ptr<Program> Parser::parseProgram() {
     while (!atEnd()) {
         std::size_t start = pos_;
         if (check(TokenKind::RBRACE)) {
-            report("unmatched '}'", peek().loc, peek().loc.offset);
+            report("unmatched '}'", peek().loc, peek().loc.offset, "unexpected-token");
             advance();
             continue;
         }
@@ -231,18 +248,21 @@ std::unique_ptr<Program> Parser::parseProgram() {
             } catch (const ParseError&) {
                 prog->decls.push_back(std::make_unique<ErrorStmt>(toks_[start].loc));
                 synchronizeTopLevel(start);
+                prog->decls.back()->endOffset = prevEnd();
             }
         } else {
             if (!lexicalDamageBeforeCurrent()) {
                 report("expected a declaration of the form 'name: type [= value];' at top level, got " +
                            describe(peek()),
-                       peek().loc, peek().loc.offset);
+                       peek().loc, peek().loc.offset, "unexpected-token");
             }
             prog->decls.push_back(std::make_unique<ErrorStmt>(peek().loc));
             synchronizeTopLevel(start);
+            prog->decls.back()->endOffset = prevEnd();
         }
         if (pos_ == start) advance();              // always make progress
     }
+    prog->endOffset = static_cast<std::size_t>(-1);   // the global scope covers the whole file
     return prog;
 }
 
@@ -253,10 +273,10 @@ std::unique_ptr<TypeNode> Parser::parseTypeSpec() {
     const Token& t = peek();
     auto node = std::make_unique<TypeNode>(t.loc);
     switch (t.kind) {
-        case TokenKind::KW_INTEGER: node->kind = TypeNode::Kind::Integer; advance(); return node;
-        case TokenKind::KW_BOOLEAN: node->kind = TypeNode::Kind::Boolean; advance(); return node;
-        case TokenKind::KW_CHAR: node->kind = TypeNode::Kind::Char; advance(); return node;
-        case TokenKind::KW_STRING: node->kind = TypeNode::Kind::String; advance(); return node;
+        case TokenKind::KW_INTEGER: node->kind = TypeNode::Kind::Integer; break;
+        case TokenKind::KW_BOOLEAN: node->kind = TypeNode::Kind::Boolean; break;
+        case TokenKind::KW_CHAR: node->kind = TypeNode::Kind::Char; break;
+        case TokenKind::KW_STRING: node->kind = TypeNode::Kind::String; break;
         case TokenKind::KW_ARRAY:
             advance();
             node->kind = TypeNode::Kind::Array;
@@ -264,10 +284,14 @@ std::unique_ptr<TypeNode> Parser::parseTypeSpec() {
             if (!check(TokenKind::RBRACKET)) node->size = parseExpr();
             expectClose(TokenKind::RBRACKET, "']' after array size");
             node->element = parseTypeSpec();
+            node->endOffset = prevEnd();
             return node;
         default:
             fail("expected a type (integer, boolean, char, string or array), got " + describe(t));
     }
+    advance();
+    node->endOffset = prevEnd();
+    return node;
 }
 
 std::unique_ptr<TypeNode> Parser::parseReturnType() {
@@ -275,6 +299,7 @@ std::unique_ptr<TypeNode> Parser::parseReturnType() {
         auto node = std::make_unique<TypeNode>(peek().loc);
         node->kind = TypeNode::Kind::Void;
         advance();
+        node->endOffset = prevEnd();
         return node;
     }
     return parseTypeSpec();
@@ -288,6 +313,7 @@ std::unique_ptr<Param> Parser::parseParam() {
         p->nameLoc = n.loc;
         expect(TokenKind::COLON, "':' after the parameter name");
         p->declType = parseTypeSpec();
+        p->endOffset = prevEnd();
     } catch (const ParseError&) {
         // local recovery: skip to the next ',' or the end of the parameter list
         while (!atEnd() && !check(TokenKind::COMMA) && !check(TokenKind::RPAREN) &&
@@ -308,6 +334,7 @@ ExprPtr Parser::parseInitializer() {
         } while (match(TokenKind::COMMA));
     }
     expect(TokenKind::RBRACE, "'}' to close the initializer list");
+    list->endOffset = prevEnd();
     return list;
 }
 
@@ -333,11 +360,13 @@ StmtPtr Parser::parseDeclaration() {
         if (match(TokenKind::ASSIGN)) {
             f->body = parseBlock();
         } else if (check(TokenKind::LBRACE)) {
-            report("expected '=' before the function body", endOfPrevious(), peek().loc.offset);
+            report("expected '=' before the function body", endOfPrevious(), peek().loc.offset,
+                   "missing-delimiter");
             f->body = parseBlock();
         } else {
             expectClose(TokenKind::SEMI, "';' after a function prototype (or '= { ... }' for a definition)");
         }
+        f->endOffset = f->body ? f->body->endOffset : prevEnd();
         return f;
     }
 
@@ -347,6 +376,7 @@ StmtPtr Parser::parseDeclaration() {
     v->declType = parseTypeSpec();
     if (match(TokenKind::ASSIGN)) v->init = parseInitializer();
     expectClose(TokenKind::SEMI, "';' after the declaration");
+    v->endOffset = prevEnd();
     return v;
 }
 
@@ -355,10 +385,13 @@ StmtPtr Parser::parseDeclaration() {
 StmtPtr Parser::parseStatement() {
     std::size_t start = pos_;
     try {
-        return parseStatementInner();
+        StmtPtr s = parseStatementInner();
+        if (s->endOffset == 0) s->endOffset = prevEnd();
+        return s;
     } catch (const ParseError&) {
         auto err = std::make_unique<ErrorStmt>(toks_[start].loc);
         synchronizeStmt(start);
+        err->endOffset = prevEnd();
         return err;
     }
 }
@@ -401,10 +434,14 @@ std::unique_ptr<Block> Parser::parseBlock() {
         blk->stmts.push_back(parseStatement());
         if (pos_ == before) advance();   // always make progress
     }
-    if (!match(TokenKind::RBRACE)) {
+    if (match(TokenKind::RBRACE)) {
+        blk->endOffset = prevEnd();
+    } else {
         report("expected '}' to close the block opened at " + open.loc.lineCol() +
                    ", got " + describe(peek()),
-               peek().loc, peek().loc.offset);
+               peek().loc, peek().loc.offset, "missing-delimiter");
+        blk->closed = false;
+        blk->endOffset = static_cast<std::size_t>(-1);   // an unclosed block extends to EOF
     }
     return blk;
 }
@@ -471,11 +508,12 @@ ExprPtr Parser::parseAssignment() {
         advance();
         if (!isLvalue(*lhs)) {
             report("the left side of '=' must be a variable or an array element", lhs->loc,
-                   lhs->loc.offset);
+                   lhs->loc.offset, "invalid-assignment-target");
         }
         auto n = std::make_unique<AssignExpr>(lhs->loc);
         n->value = parseAssignment();
         n->target = std::move(lhs);
+        n->endOffset = prevEnd();
         return n;
     }
     return lhs;
@@ -494,6 +532,7 @@ ExprPtr Parser::parseLeftAssoc(ExprPtr (Parser::*next)(), std::initializer_list<
         b->opLoc = op.loc;
         b->lhs = std::move(lhs);
         b->rhs = std::move(rhs);
+        b->endOffset = prevEnd();
         lhs = std::move(b);
     }
 }
@@ -524,6 +563,7 @@ ExprPtr Parser::parsePower() {
         b->opLoc = op.loc;
         b->lhs = std::move(lhs);
         b->rhs = std::move(rhs);
+        b->endOffset = prevEnd();
         return b;
     }
     return lhs;
@@ -536,6 +576,7 @@ ExprPtr Parser::parseUnary() {
         auto u = std::make_unique<UnaryExpr>(op.loc);
         u->op = op.lexeme;
         u->operand = parseUnary();
+        u->endOffset = prevEnd();
         return u;
     }
     return parsePostfix();
@@ -550,6 +591,7 @@ ExprPtr Parser::parsePostfix() {
             n->index = parseExpr();
             expectClose(TokenKind::RBRACKET, "']' after the index");
             n->base = std::move(e);
+            n->endOffset = prevEnd();
             e = std::move(n);
         } else if (check(TokenKind::LPAREN)) {
             advance();
@@ -561,12 +603,14 @@ ExprPtr Parser::parsePostfix() {
             }
             expectClose(TokenKind::RPAREN, "')' after the arguments");
             n->callee = std::move(e);
+            n->endOffset = prevEnd();
             e = std::move(n);
         } else if (check(TokenKind::INC) || check(TokenKind::DEC)) {
             const Token& op = advance();
             auto n = std::make_unique<PostfixExpr>(e->loc);
             n->op = op.lexeme;
             n->operand = std::move(e);
+            n->endOffset = prevEnd();
             e = std::move(n);
         } else {
             return e;
@@ -585,32 +629,37 @@ ExprPtr Parser::parsePrimary() {
             n->value = std::strtoll(t.lexeme.c_str(), nullptr, 10);
             if (errno == ERANGE) {
                 report("integer literal '" + t.lexeme + "' does not fit in 64 bits", t.loc,
-                       t.loc.offset);
+                       t.loc.offset, "integer-overflow");
             }
+            n->endOffset = prevEnd();
             return n;
         }
         case TokenKind::CHAR_LIT: {
             advance();
             auto n = std::make_unique<CharLiteral>(t.loc);
             n->value = decodeChar(t.lexeme);
+            n->endOffset = prevEnd();
             return n;
         }
         case TokenKind::STRING_LIT: {
             advance();
             auto n = std::make_unique<StringLiteral>(t.loc);
             n->value = decodeString(t.lexeme);
+            n->endOffset = prevEnd();
             return n;
         }
         case TokenKind::BOOL_LIT: {
             advance();
             auto n = std::make_unique<BoolLiteral>(t.loc);
             n->value = (t.lexeme == "true");
+            n->endOffset = prevEnd();
             return n;
         }
         case TokenKind::IDENT: {
             advance();
             auto n = std::make_unique<Identifier>(t.loc);
             n->name = t.lexeme;
+            n->endOffset = prevEnd();
             return n;
         }
         case TokenKind::LPAREN: {

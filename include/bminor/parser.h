@@ -32,7 +32,9 @@ private:
     bool atEnd() const { return peek().kind == TokenKind::END_OF_FILE; }
 
     // --- errors
-    void report(const std::string& msg, const SourceLoc& at, std::size_t tokenOffset);
+    void report(const std::string& msg, const SourceLoc& at, std::size_t tokenOffset,
+                const char* code = "syntax-error");
+    std::size_t prevEnd() const;   // byte offset just after the previously consumed token
     [[noreturn]] void fail(const std::string& msg);
     const Token& expect(TokenKind k, const std::string& what);          // throws
     void expectClose(TokenKind k, const std::string& what);             // reports, never throws
