@@ -1,6 +1,7 @@
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic -Iinclude -MMD -MP
-LIB_SRC  := src/types.cpp src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp
+LIB_SRC  := src/types.cpp src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp \
+            src/symbol_table.cpp
 LIB_OBJ  := $(LIB_SRC:src/%.cpp=build/%.o)
 
 all: bminor
