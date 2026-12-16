@@ -1,7 +1,9 @@
 // ast.h - abstract syntax tree for B-Minor.
 //
-// Every node stores the SourceLoc of its FIRST token and a `type` slot that is
-// null after parsing and is filled in by the semantic analyzer (phase 2).
+// Every node stores the SourceLoc of its FIRST token, the byte offset just past its
+// LAST token (`endOffset`, used for diagnostic lengths and for the scope ranges that
+// code completion relies on) and a `type` slot that is null after parsing and is
+// filled in by the semantic analyzer (phase 2) for every expression.
 #pragma once
 
 #include <iosfwd>
@@ -11,20 +13,17 @@
 #include <vector>
 
 #include "bminor/source.h"
+#include "bminor/types.h"
 
 namespace bminor {
-
-// Placeholder for the semantic type annotation (phase 2 will extend it).
-struct TypeInfo {
-    std::string name;
-};
 
 struct Node;
 using ChildList = std::vector<std::pair<std::string, const Node*>>;
 
 struct Node {
     SourceLoc loc;                    // first token of this construct
-    std::shared_ptr<TypeInfo> type;   // null until semantic analysis
+    std::size_t endOffset = 0;        // byte offset just after the last token
+    mutable TypePtr type;             // computed type; null until semantic analysis
 
     explicit Node(SourceLoc l) : loc(std::move(l)) {}
     virtual ~Node() = default;
@@ -150,6 +149,7 @@ struct TypeNode : Node {
 struct Block : Stmt {
     using Stmt::Stmt;
     std::vector<StmtPtr> stmts;
+    bool closed = true;               // false if the closing '}' was missing (block runs to EOF)
     std::string label() const override;
     void children(ChildList& out) const override;
 };

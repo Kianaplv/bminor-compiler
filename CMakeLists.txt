@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(bminor_phase1 CXX)
+project(bminor CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(bminor_core STATIC
-  src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp)
+  src/types.cpp src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp
+  src/highlighter.cpp)
 target_include_directories(bminor_core PUBLIC include)
 if(NOT MSVC)
   target_compile_options(bminor_core PRIVATE -Wall -Wextra)

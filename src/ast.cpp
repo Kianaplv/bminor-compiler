@@ -139,7 +139,10 @@ void Program::children(ChildList& o) const { addAll(o, "decl", decls); }
 static void dumpRec(const Node& n, const std::string& name, int depth, std::ostream& os) {
     os << std::string(static_cast<std::size_t>(depth) * 2, ' ');
     if (!name.empty()) os << name << ": ";
-    os << n.label() << '\n';
+    os << n.label();
+    // After semantic analysis every expression carries its computed type.
+    if (n.type && dynamic_cast<const Expr*>(&n)) os << " : " << n.type->str();
+    os << '\n';
     ChildList kids;
     n.children(kids);
     for (auto& [childName, child] : kids) dumpRec(*child, childName, depth + 1, os);

@@ -1,6 +1,6 @@
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic -Iinclude -MMD -MP
-LIB_SRC  := src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp
+LIB_SRC  := src/types.cpp src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp src/highlighter.cpp
 LIB_OBJ  := $(LIB_SRC:src/%.cpp=build/%.o)
 
 all: bminor
@@ -12,7 +12,7 @@ build/%.o: src/%.cpp
 bminor: $(LIB_OBJ) build/main.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-build/test_main.o: tests/test_main.cpp
+build/test_%.o: tests/test_%.cpp
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
