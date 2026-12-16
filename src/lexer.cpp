@@ -221,7 +221,7 @@ Token Lexer::scanInvalidChar(const SourceLoc& loc) {
     std::string msg = "invalid character '" + describeChar(bytes) + "'";
     if (bytes == "&") msg += " (did you mean '&&'?)";
     if (bytes == "|") msg += " (did you mean '||'?)";
-    diags_.error(DiagKind::Lexical, loc, loc.offset, msg);
+    diags_.report(DiagKind::Lexical, Severity::Error, loc, 1, "unrecognized-character", msg);
     return makeToken(TokenKind::INVALID, len, loc, true);
 }
 
@@ -248,7 +248,9 @@ Token Lexer::scanMalformedChar(const SourceLoc& loc) {
     if (!closed) msg = "unterminated character literal";
     else if (j - pos_ == 2) msg = "empty character literal";
     else msg = "character literal must contain exactly one ASCII character";
-    diags_.error(DiagKind::Lexical, loc, loc.offset, msg);
+    diags_.report(DiagKind::Lexical, Severity::Error, loc,
+                  static_cast<std::size_t>(utf8Length(src_.substr(pos_, j - pos_))),
+                  closed ? "invalid-character-literal" : "unterminated-character-literal", msg);
     return makeToken(TokenKind::CHAR_LIT, j - pos_, loc, true);
 }
 
@@ -280,11 +282,14 @@ Token Lexer::scanToken() {
     switch (s) {
         case State::BLOCK:
         case State::BLOCK_STAR:
-            diags_.error(DiagKind::Lexical, loc, loc.offset, "unterminated block comment");
+            diags_.report(DiagKind::Lexical, Severity::Error, loc, 2, "unterminated-comment",
+                          "unterminated block comment");
             return makeToken(TokenKind::COMMENT, i - begin, loc, true);
         case State::STR:
         case State::STR_ESC:
-            diags_.error(DiagKind::Lexical, loc, loc.offset, "unterminated string literal");
+            diags_.report(DiagKind::Lexical, Severity::Error, loc,
+                          static_cast<std::size_t>(utf8Length(src_.substr(begin, i - begin))),
+                          "unterminated-string", "unterminated string literal");
             return makeToken(TokenKind::STRING_LIT, i - begin, loc, true);
         case State::CHAR0:
         case State::CHAR_ESC:
