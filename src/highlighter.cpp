@@ -213,7 +213,7 @@ std::string renderAnsi(const std::string& source, const std::vector<Token>& toke
 
 std::string renderHtml(const std::string& source, const std::string& title,
                        const std::vector<Token>& tokens, const std::vector<HlCategory>& cats,
-                       const DiagnosticEngine& diags) {
+                       const DiagnosticEngine& diags, const HtmlExtras* extras) {
     std::string out;
     out +=
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>" +
@@ -230,6 +230,10 @@ std::string renderHtml(const std::string& source, const std::string& title,
         ".fn{color:var(--fn)}.lit{color:var(--lit)}.str{color:var(--str)}.op,.pn{color:var(--op)}"
         ".cm{color:var(--cm);font-style:italic}"
         ".err{color:var(--err);text-decoration:underline wavy var(--err)}\n"
+        ".mark-err{text-decoration:underline wavy var(--err)}"
+        ".mark-warn{text-decoration:underline wavy #d29922}"
+        ".mark-info{text-decoration:underline dotted var(--op)}"
+        "span[title]{cursor:help}\n"
         ".legend span{margin-right:1rem;font-family:monospace}.diags{color:var(--err);"
         "font-family:monospace;white-space:pre-wrap}\n"
         "</style>\n</head>\n<body>\n<h1>" + htmlEscape(title) + "</h1>\n<pre class=\"code\">";
@@ -239,14 +243,21 @@ std::string renderHtml(const std::string& source, const std::string& title,
         const Token& t = tokens[i];
         if (t.kind == TokenKind::END_OF_FILE) break;
         out += htmlEscape(source.substr(cur, t.offset() - cur));
-        out += std::string("<span class=\"") + cssClass(cats[i]) + "\">" + htmlEscape(t.lexeme) +
-               "</span>";
+        std::string cls = cssClass(cats[i]);
+        std::string attrs;
+        if (extras) {
+            auto m = extras->marks.find(t.offset());
+            if (m != extras->marks.end()) cls += " mark-" + m->second;
+            auto ti = extras->titles.find(t.offset());
+            if (ti != extras->titles.end()) attrs = " title=\"" + htmlEscape(ti->second) + "\"";
+        }
+        out += "<span class=\"" + cls + "\"" + attrs + ">" + htmlEscape(t.lexeme) + "</span>";
         cur = t.offset() + t.length();
     }
     out += htmlEscape(source.substr(cur));
     out += "</pre>\n";
 
-    if (diags.hasErrors()) {
+    if (diags.count() > 0) {
         out += "<h2>Diagnostics</h2>\n<div class=\"diags\">";
         for (const Diagnostic& d : diags.all()) out += htmlEscape(DiagnosticEngine::format(d)) + "\n";
         out += "</div>\n";

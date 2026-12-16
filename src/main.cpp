@@ -1,4 +1,5 @@
-// bminor - B-Minor lexer / parser / AST / syntax highlighter (compiler project, phase 1)
+// bminor - B-Minor front end: lexer, parser, AST, syntax highlighter (phase 1) and
+// semantic analysis, symbol table, type checker and IntelliSense services (phase 2).
 
 #include <cstring>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include "bminor/highlighter.h"
 #include "bminor/lexer.h"
 #include "bminor/parser.h"
+#include "bminor/semantic.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -37,11 +39,48 @@ void usage(std::ostream& os) {
           "  --token-stream    print tokens in compact form: IDENT(x) COLON KW(integer) ...\n"
           "  --ast             print the abstract syntax tree\n"
           "  --ansi            print ANSI-coloured source to stdout (default action)\n"
-          "  --html <file>     write a standalone HTML page with the highlighted source\n"
+          "  --html <file>     write a standalone HTML page (hover an identifier for its symbol info)\n"
           "  --no-diagnostics  do not print error messages\n"
+          "\n"
+          "Phase 2 (semantic analysis always runs; these select what to print):\n"
+          "  --check           only report diagnostics (lexical, syntax and semantic)\n"
+          "  --symbols         print the hierarchical symbol table (scope tree)\n"
+          "  --format json     machine-readable output: one JSON object on stdout with the\n"
+          "                    diagnostics and the requested symbol table\n"
+          "  --json            same as --format json\n"
+          "  --allow-forward-calls  accept calls to functions declared later in the file\n"
           "  -h, --help        show this help\n"
           "\n"
-          "Exit status: 0 = no errors, 1 = lexical/syntax errors found, 2 = usage / I/O error.\n";
+          "--ast prints every expression with its computed type.\n"
+          "Exit status: 0 = no errors, 1 = lexical/syntax/semantic errors found, 2 = usage / I/O error.\n"
+          "(Warnings and info messages do not change the exit status.)\n";
+}
+
+// Tooltips (hover info) and semantic underline marks for the HTML page.
+bminor::HtmlExtras htmlExtras(const std::vector<bminor::Token>& tokens, const bminor::SemanticResult& sem,
+                              const bminor::DiagnosticEngine& diags) {
+    bminor::HtmlExtras ex;
+    for (const bminor::Token& t : tokens) {
+        if (t.kind != bminor::TokenKind::IDENT) continue;
+        auto it = sem.symbolAt.find(t.offset());
+        if (it != sem.symbolAt.end()) {
+            const bminor::Symbol& s = *it->second;
+            ex.titles[t.offset()] = s.describe() + "\ndeclared at " + s.definitionLoc.lineCol() + " in " +
+                                    (s.scope ? s.scope->title() : std::string("?"));
+        } else if (sem.undefinedAt.count(t.offset())) {
+            ex.titles[t.offset()] = "undefined symbol '" + t.lexeme + "'";
+        }
+    }
+    for (const bminor::Diagnostic& d : diags.all()) {
+        if (d.kind != bminor::DiagKind::Semantic) continue;
+        std::string cls = d.severity == bminor::Severity::Error ? "err"
+                          : d.severity == bminor::Severity::Warning ? "warn" : "info";
+        auto it = ex.marks.find(d.loc.offset);
+        if (it == ex.marks.end() || cls == "err") ex.marks[d.loc.offset] = cls;
+        std::string& title = ex.titles[d.loc.offset];
+        title += (title.empty() ? "" : "\n") + std::string(bminor::severityName(d.severity)) + ": " + d.message;
+    }
+    return ex;
 }
 
 bool readAll(const std::string& path, std::string& out) {
@@ -61,7 +100,7 @@ bool readAll(const std::string& path, std::string& out) {
 
 int main(int argc, char** argv) {
     bool optTokens = false, optStream = false, optAst = false, optAnsi = false;
-    bool optNoDiag = false;
+    bool optNoDiag = false, optCheck = false, optSymbols = false, optJson = false, optForward = false;
     std::string htmlPath, input;
 
     for (int i = 1; i < argc; ++i) {
@@ -72,9 +111,16 @@ int main(int argc, char** argv) {
         else if (a == "--ast") optAst = true;
         else if (a == "--ansi") optAnsi = true;
         else if (a == "--no-diagnostics") optNoDiag = true;
-        else if (a == "--html") {
-            if (i + 1 >= argc) { std::cerr << "bminor: --html needs a file name\n"; return 2; }
-            htmlPath = argv[++i];
+        else if (a == "--check") optCheck = true;
+        else if (a == "--symbols") optSymbols = true;
+        else if (a == "--json") optJson = true;
+        else if (a == "--allow-forward-calls") optForward = true;
+        else if (a == "--format") {
+            if (i + 1 >= argc) { std::cerr << "bminor: --format needs 'text' or 'json'\n"; return 2; }
+            std::string f = argv[++i];
+            if (f == "json") optJson = true;
+            else if (f == "text") optJson = false;
+            else { std::cerr << "bminor: unknown format '" << f << "' (use text or json)\n"; return 2; }
         } else if (a.size() > 1 && a[0] == '-') {
             std::cerr << "bminor: unknown option '" << a << "'\n";
             usage(std::cerr);
@@ -87,7 +133,13 @@ int main(int argc, char** argv) {
         }
     }
     if (input.empty()) { usage(std::cerr); return 2; }
-    if (!optTokens && !optStream && !optAst && htmlPath.empty()) optAnsi = true;
+    if (optJson && (optTokens || optStream || optAst || optAnsi)) {
+        std::cerr << "bminor: --tokens, --token-stream, --ast and --ansi are text-only; "
+                     "--format json supports --check and --symbols\n";
+        return 2;
+    }
+    if (!optTokens && !optStream && !optAst && htmlPath.empty() && !optCheck && !optSymbols && !optJson)
+        optAnsi = true;
 
     std::string source;
     if (!readAll(input, source)) {
@@ -103,6 +155,28 @@ int main(int argc, char** argv) {
     std::vector<bminor::Token> tokens = lexer.tokenize();
     bminor::Parser parser(tokens, diags);
     std::unique_ptr<bminor::Program> program = parser.parseProgram();
+    bminor::SemanticOptions semOpts;
+    semOpts.allowForwardCalls = optForward;
+    std::unique_ptr<bminor::SemanticResult> sem = bminor::analyze(*program, source, diags, semOpts);
+
+    if (optJson) {
+        std::ostream& o = std::cout;
+        o << "{\n  \"file\": " << bminor::jsonString(input == "-" ? "<stdin>" : input) << ",\n"
+          << "  \"summary\": {\"errors\": " << diags.count(bminor::Severity::Error)
+          << ", \"warnings\": " << diags.count(bminor::Severity::Warning)
+          << ", \"infos\": " << diags.count(bminor::Severity::Info) << "},\n"
+          << "  \"diagnostics\": " << diags.toJson();
+        if (optSymbols) o << ",\n  \"symbols\": " << sem->table.toJson();
+        o << "\n}\n";
+        if (!htmlPath.empty()) {
+            std::vector<bminor::HlCategory> cats = bminor::classifyTokens(tokens, *program, diags);
+            bminor::HtmlExtras ex = htmlExtras(tokens, *sem, diags);
+            std::ofstream out(htmlPath, std::ios::binary);
+            if (!out) { std::cerr << "bminor: cannot write '" << htmlPath << "'\n"; return 2; }
+            out << bminor::renderHtml(source, input == "-" ? "stdin" : input, tokens, cats, diags, &ex);
+        }
+        return diags.hasErrors() ? 1 : 0;
+    }
 
     if (optTokens) {
         for (const auto& t : tokens) {
@@ -118,6 +192,7 @@ int main(int argc, char** argv) {
         std::cout << "\n";
     }
     if (optAst) bminor::dumpAst(*program, std::cout);
+    if (optSymbols) sem->table.dump(std::cout);
 
     if (optAnsi || !htmlPath.empty()) {
         std::vector<bminor::HlCategory> cats = bminor::classifyTokens(tokens, *program, diags);
@@ -125,11 +200,19 @@ int main(int argc, char** argv) {
         if (!htmlPath.empty()) {
             std::ofstream out(htmlPath, std::ios::binary);
             if (!out) { std::cerr << "bminor: cannot write '" << htmlPath << "'\n"; return 2; }
-            out << bminor::renderHtml(source, input == "-" ? "stdin" : input, tokens, cats, diags);
+            bminor::HtmlExtras ex = htmlExtras(tokens, *sem, diags);
+            out << bminor::renderHtml(source, input == "-" ? "stdin" : input, tokens, cats, diags, &ex);
         }
     }
 
     std::cout.flush();
-    if (!optNoDiag) diags.print(std::cerr, source);
+    if (!optNoDiag) {
+        diags.print(std::cerr, source);
+        if (diags.count() > 0) {
+            std::cerr << diags.count(bminor::Severity::Error) << " error(s), "
+                      << diags.count(bminor::Severity::Warning) << " warning(s), "
+                      << diags.count(bminor::Severity::Info) << " info message(s)\n";
+        }
+    }
     return diags.hasErrors() ? 1 : 0;
 }
