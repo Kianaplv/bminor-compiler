@@ -1,0 +1,33 @@
+/* Semantic errors, warnings and infos - one per row of the phase 2 error table.
+   Run:  ./bminor --check examples/errors_semantic.bm   (or --format json)        */
+
+writechar: function void (c: char);
+foo: function integer (n: integer);
+count: integer = 0;
+count: boolean;                       // Duplicate declaration (global scope)
+
+main: function integer () = {
+    print undeclared;                 // Undefined symbol
+    x: integer = "hi";                // Type mismatch in assignment / initialization
+    writechar(65);                    // Type mismatch in function call (char expected)
+    y: integer;
+    y: char;                          // Duplicate declaration (same scope)
+    print foo(1, 2);                  // Wrong number of arguments
+    if (x > 0) {
+        x: integer = 5;               // Variable shadows outer declaration (warning)
+        print x;
+    }
+    z: integer;
+    print z;                          // Use before initialization (warning)
+    unused: string = "never read";    // Unused variable (info)
+    if (x) { print 1; }               // Condition must be boolean
+    s: string = "abc";
+    print s[0];                       // Strings cannot be indexed
+    a: array [3] integer = {1, 2, 3};
+    a[true] = 'q';                    // Index must be integer, element type mismatch
+    return y == 0;                    // Return type mismatch (boolean returned)
+}
+
+isEven: function boolean (n: integer) = {
+    return n % 2;                     // Return type mismatch (integer returned)
+}

@@ -1,0 +1,20 @@
+/* IntelliSense demo - try:
+   ./bminor --complete 15:8  examples/completion_demo.bm   (prefix "res", handout example)
+   ./bminor --complete 17:26 examples/completion_demo.bm   (argument 2 of scale -> integer first)
+   ./bminor --complete 18:10 examples/completion_demo.bm   (if condition -> boolean first)
+   ./bminor --complete 19:5  examples/completion_demo.bm   (statement start)
+   ./bminor --hover 17:13 examples/completion_demo.bm      (symbol information)          */
+
+factor: integer = 3;
+scale: function integer (value: integer, by: integer) = { return value * by; }
+greet: function void (who: string) = { print "hi ", who, '\n'; }
+
+sum: function integer (a: integer, b: integer) = {
+    result: integer = a + b;
+    ready: boolean = result > 0;
+    res
+    name: string = "x";
+    print scale(result, f);
+    if (r) { greet(name); }
+    
+}

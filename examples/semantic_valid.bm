@@ -1,0 +1,37 @@
+/* A type-correct B-Minor program: prototypes (forward references), nested
+   scopes, arrays, all operator groups and every statement kind.
+   ./bminor --symbols examples/semantic_valid.bm  prints the scope tree. */
+
+total: integer = 0;
+primes: array [5] integer = {2, 3, 5, 7, 11};
+grid: array [2] array [2] integer = {{1, 2}, {3, 4}};
+
+sum: function integer (a: array [] integer, n: integer);   // prototype
+isEven: function boolean (n: integer);                     // prototype
+
+main: function integer () = {
+    s: integer = sum(primes, 5);
+    i: integer;
+    for (i = 0; i < 5; i++) {
+        if (isEven(primes[i])) print primes[i], " is even\n";
+        else {
+            half: integer = primes[i] / 2;
+            print primes[i], " is odd, half = ", half, '\n';
+        }
+    }
+    total = s + grid[1][0] ^ 2;
+    done: boolean = total > 10 && !(s == 0) || false;
+    if (done) print "total = ", total, '\n';
+    return 0;
+}
+
+sum: function integer (a: array [] integer, n: integer) = {
+    result: integer = 0;
+    i: integer;
+    for (i = 0; i < n; i++) result = result + a[i];
+    return result;
+}
+
+isEven: function boolean (n: integer) = {
+    return n % 2 == 0;
+}
