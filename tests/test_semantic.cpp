@@ -1,6 +1,8 @@
-// Phase 2 tests: symbol table, scopes, name resolution, type checking and diagnostics.
+// Phase 2 tests: symbol table, scopes, name resolution, type checking,
+// diagnostics, code completion and hover.
 #include <sstream>
 
+#include "bminor/intellisense.h"
 #include "bminor/lexer.h"
 #include "bminor/parser.h"
 #include "bminor/semantic.h"
@@ -57,6 +59,18 @@ int semanticErrors(const Analysis& a) {
 }
 
 bool contains(const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; }
+
+std::vector<std::string> labels(const CompletionResult& r) {
+    std::vector<std::string> v;
+    for (const auto& it : r.items) v.push_back(it.label);
+    return v;
+}
+
+bool hasLabel(const CompletionResult& r, const std::string& l) {
+    for (const auto& it : r.items)
+        if (it.label == l) return true;
+    return false;
+}
 
 // ------------------------------------------------------------- types
 
@@ -423,6 +437,152 @@ void testDiagnostics() {
     CHECK(countCode(*c, "missing-delimiter") >= 1);
 }
 
+// ----------------------------------------------------------- IntelliSense
+
+void testCompletion() {
+    // Listing 5 of the handout: prefix "res" inside an incomplete function body.
+    const std::string src5 =
+        "sum: function integer (a: integer, b: integer) = {\n"
+        "    result: integer = a + b;\n"
+        "    res\n"
+        "}\n";
+    auto a = analyzeSrc(src5);
+    CompletionResult r = complete(src5, a->tokens, *a->sem, 3, 8);
+    CHECK_EQ(r.prefix, std::string("res"));
+    CHECK_EQ(r.items.size(), std::size_t(1));
+    if (!r.items.empty()) {
+        CHECK_EQ(r.items[0].label, std::string("result"));
+        CHECK_EQ(r.items[0].kind, std::string("variable"));
+        CHECK_EQ(r.items[0].detail, std::string("integer"));
+    }
+
+    const std::string src =
+        "limit: integer = 10;\n"                                         // 1
+        "add: function integer (a: integer, b: integer) = { return a + b; }\n"
+        "log: function void (msg: string) = { print msg; }\n"
+        "main: function integer () = {\n"                               // 4
+        "    count: integer = 0;\n"
+        "    label: string = \"x\";\n"
+        "    flag: boolean = true;\n"
+        "    while (count < limit) {\n"                                 // 8
+        "        inner: integer = 1;\n"
+        "        count = add(inner, c);\n"                              // 10
+        "        log(l);\n"
+        "        if (f) {}\n"
+        "        \n"                                                    // 13
+        "    }\n"
+        "    later: integer = 3;\n"
+        "    \n"                                                        // 16
+        "    total: \n"                                                 // 17
+        "    return cnt;\n"                                             // 18
+        "}\n"
+        "h: function \n";                                               // 20
+    auto b = analyzeSrc(src);
+
+    // statement start inside the loop: locals of every enclosing scope, globals, keywords;
+    // 'later' is declared after the cursor, so it is not visible yet
+    CompletionResult st = complete(src, b->tokens, *b->sem, 13, 9);
+    CHECK_EQ(st.context, std::string("statement"));
+    CHECK(hasLabel(st, "inner") && hasLabel(st, "count") && hasLabel(st, "limit") && hasLabel(st, "add"));
+    CHECK(hasLabel(st, "log"));            // void functions are fine as statements
+    CHECK(hasLabel(st, "while") && hasLabel(st, "return"));
+    CHECK(!hasLabel(st, "later"));
+    CHECK(!hasLabel(st, "a") && !hasLabel(st, "msg"));   // parameters of other functions
+    CHECK_EQ(st.items[0].label, std::string("inner"));   // innermost scope ranks first
+
+    // after the loop: 'inner' is out of scope
+    CompletionResult st2 = complete(src, b->tokens, *b->sem, 16, 5);
+    CHECK(!hasLabel(st2, "inner"));
+    CHECK(hasLabel(st2, "later"));
+
+    // argument 2 of add(a: integer, b: integer), prefix "c"
+    CompletionResult arg = complete(src, b->tokens, *b->sem, 10, 29);
+    CHECK_EQ(arg.context, std::string("call-argument"));
+    CHECK_EQ(arg.expectedType, std::string("integer"));
+    CHECK_EQ(arg.prefix, std::string("c"));
+    CHECK(!arg.items.empty() && arg.items[0].label == "count" && arg.items[0].typeMatch);
+
+    // argument of log(msg: string): string-typed symbols first, void function excluded
+    CompletionResult arg2 = complete(src, b->tokens, *b->sem, 11, 14);
+    CHECK_EQ(arg2.expectedType, std::string("string"));
+    CHECK(!arg2.items.empty() && arg2.items[0].label == "label");
+    CHECK(hasLabel(arg2, "limit"));
+    CHECK(!hasLabel(arg2, "log"));
+
+    // if condition: boolean expected, true/false offered
+    CompletionResult cond = complete(src, b->tokens, *b->sem, 12, 14);
+    CHECK_EQ(cond.context, std::string("condition"));
+    CHECK(labels(cond) == (std::vector<std::string>{"flag", "false"}));
+
+    // type positions
+    CompletionResult ty = complete(src, b->tokens, *b->sem, 17, 12);
+    CHECK_EQ(ty.context, std::string("type"));
+    CHECK(hasLabel(ty, "integer") && hasLabel(ty, "string") && hasLabel(ty, "array"));
+    CHECK(!hasLabel(ty, "function"));   // only at the top level
+    CompletionResult rt = complete(src, b->tokens, *b->sem, 20, 13);
+    CHECK_EQ(rt.context, std::string("return-type"));
+    CHECK(hasLabel(rt, "void"));
+
+    // fuzzy matching: "cnt" -> count
+    CompletionResult fz = complete(src, b->tokens, *b->sem, 18, 15);
+    CHECK(hasLabel(fz, "count"));
+    CHECK_EQ(fz.expectedType, std::string("integer"));
+
+    // no suggestions inside comments / strings or right after an operand
+    const std::string src3 = "x: integer = 1; // comm\ns: string = \"abc\";\ny: integer = x ";
+    auto c = analyzeSrc(src3);
+    CHECK_EQ(complete(src3, c->tokens, *c->sem, 1, 22).context, std::string("none"));
+    CHECK_EQ(complete(src3, c->tokens, *c->sem, 2, 15).context, std::string("none"));
+    CHECK_EQ(complete(src3, c->tokens, *c->sem, 3, 16).items.size(), std::size_t(0));
+
+    // a parameter type position
+    const std::string src4 = "f: function void (a: ";
+    auto d = analyzeSrc(src4);
+    CompletionResult pt = complete(src4, d->tokens, *d->sem, 1, 22);
+    CHECK_EQ(pt.contextDetail, std::string("parameter type"));
+    CHECK(!hasLabel(pt, "void"));
+
+    CHECK_EQ(offsetAt("ab\ncd", 2, 2), std::size_t(4));
+    CHECK_EQ(offsetAt("ab\ncd", 1, 99), std::size_t(2));
+    CHECK_EQ(offsetAt("\xD8\xB3\xD9\x84x", 1, 3), std::size_t(4));   // columns count characters
+}
+
+void testHover() {
+    const std::string src =
+        "x: integer = 10;\n"
+        "square: function integer (n: integer);\n"
+        "main: function integer () = {\n"
+        "    x: integer = 20;\n"
+        "    print x, square(x), y;\n"
+        "    return 0;\n"
+        "}\n"
+        "square: function integer (v: integer) = { return v * v; }\n";
+    auto a = analyzeSrc(src);
+    HoverResult h = hover(a->tokens, *a->sem, src, 5, 11);   // the x in print
+    CHECK(h.found);
+    CHECK_EQ(h.symbol->definitionLoc.lineCol(), std::string("4:5"));   // the local, not the global
+    CHECK(contains(hoverText(h), "(local variable) x: integer"));
+    CHECK(contains(hoverText(h), "Function Scope [main]"));
+
+    HoverResult hf = hover(a->tokens, *a->sem, src, 5, 15);   // square
+    CHECK(hf.found && hf.symbol->kind == SymbolKind::Function);
+    CHECK(contains(hoverText(hf), "square(v: integer) -> integer"));
+    CHECK(contains(hoverText(hf), "prototype at: 2:1"));
+    CHECK(contains(hoverText(hf), "defined at:   8:1"));
+    CHECK(contains(hoverJson(hf), "\"signature\": \"(integer) -> integer\""));
+
+    HoverResult hd = hover(a->tokens, *a->sem, src, 1, 1);    // declaration of the global
+    CHECK(hd.found && hd.symbol->isGlobal());
+    HoverResult hEnd = hover(a->tokens, *a->sem, src, 1, 2);  // right after the identifier
+    CHECK(hEnd.found && hEnd.symbol == hd.symbol);
+
+    HoverResult hu = hover(a->tokens, *a->sem, src, 5, 25);   // y is undefined
+    CHECK(!hu.found);
+    CHECK(contains(hu.message, "not declared"));
+    HoverResult hk = hover(a->tokens, *a->sem, src, 6, 6);    // keyword
+    CHECK(!hk.found);
+}
+
 // Robustness: analysis must never crash on garbage, and must terminate.
 void testSemanticFuzz() {
     static const char* pieces[] = {
@@ -439,6 +599,8 @@ void testSemanticFuzz() {
         int n = static_cast<int>(next() % 40);
         for (int i = 0; i < n; ++i) { src += pieces[next() % np]; src += ' '; }
         auto a = analyzeSrc(src);
+        complete(src, a->tokens, *a->sem, 1 + static_cast<int>(next() % 3), 1 + static_cast<int>(next() % 30));
+        hover(a->tokens, *a->sem, src, 1, 1 + static_cast<int>(next() % 30));
         ++ok;
     }
     CHECK_EQ(ok, 2000);
@@ -453,5 +615,7 @@ void runPhase2Tests() {
     testTypeChecking();
     testFlowAndUsage();
     testDiagnostics();
+    testCompletion();
+    testHover();
     testSemanticFuzz();
 }
