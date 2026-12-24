@@ -9,7 +9,7 @@ endif()
 
 add_library(bminor_core STATIC
   src/types.cpp src/token.cpp src/diagnostics.cpp src/lexer.cpp src/ast.cpp src/parser.cpp
-  src/highlighter.cpp src/symbol_table.cpp src/semantic.cpp)
+  src/highlighter.cpp src/symbol_table.cpp src/semantic.cpp src/intellisense.cpp)
 target_include_directories(bminor_core PUBLIC include)
 if(NOT MSVC)
   target_compile_options(bminor_core PRIVATE -Wall -Wextra)
