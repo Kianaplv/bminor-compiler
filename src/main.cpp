@@ -10,6 +10,7 @@
 #include "bminor/ast.h"
 #include "bminor/diagnostics.h"
 #include "bminor/highlighter.h"
+#include "bminor/intellisense.h"
 #include "bminor/lexer.h"
 #include "bminor/parser.h"
 #include "bminor/semantic.h"
@@ -45,8 +46,10 @@ void usage(std::ostream& os) {
           "Phase 2 (semantic analysis always runs; these select what to print):\n"
           "  --check           only report diagnostics (lexical, syntax and semantic)\n"
           "  --symbols         print the hierarchical symbol table (scope tree)\n"
+          "  --hover L:C       show the symbol at line L, column C\n"
+          "  --complete L:C    code-completion suggestions for a cursor at line L, column C\n"
           "  --format json     machine-readable output: one JSON object on stdout with the\n"
-          "                    diagnostics and the requested symbol table\n"
+          "                    diagnostics and the requested symbols / hover / completion\n"
           "  --json            same as --format json\n"
           "  --allow-forward-calls  accept calls to functions declared later in the file\n"
           "  -h, --help        show this help\n"
@@ -54,6 +57,18 @@ void usage(std::ostream& os) {
           "--ast prints every expression with its computed type.\n"
           "Exit status: 0 = no errors, 1 = lexical/syntax/semantic errors found, 2 = usage / I/O error.\n"
           "(Warnings and info messages do not change the exit status.)\n";
+}
+
+bool parsePos(const std::string& s, int& line, int& col) {
+    std::size_t c = s.find(':');
+    if (c == std::string::npos || c == 0 || c + 1 >= s.size()) return false;
+    try {
+        line = std::stoi(s.substr(0, c));
+        col = std::stoi(s.substr(c + 1));
+    } catch (...) {
+        return false;
+    }
+    return line >= 1 && col >= 1;
 }
 
 // Tooltips (hover info) and semantic underline marks for the HTML page.
@@ -101,6 +116,8 @@ bool readAll(const std::string& path, std::string& out) {
 int main(int argc, char** argv) {
     bool optTokens = false, optStream = false, optAst = false, optAnsi = false;
     bool optNoDiag = false, optCheck = false, optSymbols = false, optJson = false, optForward = false;
+    bool optHover = false, optComplete = false;
+    int hoverLine = 0, hoverCol = 0, compLine = 0, compCol = 0;
     std::string htmlPath, input;
 
     for (int i = 1; i < argc; ++i) {
@@ -121,6 +138,19 @@ int main(int argc, char** argv) {
             if (f == "json") optJson = true;
             else if (f == "text") optJson = false;
             else { std::cerr << "bminor: unknown format '" << f << "' (use text or json)\n"; return 2; }
+        } else if (a == "--hover" || a == "--complete") {
+            int l = 0, c = 0;
+            if (i + 1 >= argc || !parsePos(argv[i + 1], l, c)) {
+                std::cerr << "bminor: " << a << " needs a position LINE:COLUMN, e.g. " << a << " 3:8\n";
+                return 2;
+            }
+            ++i;
+            if (a == "--hover") { optHover = true; hoverLine = l; hoverCol = c; }
+            else { optComplete = true; compLine = l; compCol = c; }
+        }
+        else if (a == "--html") {
+            if (i + 1 >= argc) { std::cerr << "bminor: --html needs a file name\n"; return 2; }
+            htmlPath = argv[++i];
         } else if (a.size() > 1 && a[0] == '-') {
             std::cerr << "bminor: unknown option '" << a << "'\n";
             usage(std::cerr);
@@ -135,10 +165,11 @@ int main(int argc, char** argv) {
     if (input.empty()) { usage(std::cerr); return 2; }
     if (optJson && (optTokens || optStream || optAst || optAnsi)) {
         std::cerr << "bminor: --tokens, --token-stream, --ast and --ansi are text-only; "
-                     "--format json supports --check and --symbols\n";
+                     "--format json supports --check, --symbols, --hover and --complete\n";
         return 2;
     }
-    if (!optTokens && !optStream && !optAst && htmlPath.empty() && !optCheck && !optSymbols && !optJson)
+    if (!optTokens && !optStream && !optAst && htmlPath.empty() && !optCheck && !optSymbols && !optHover &&
+        !optComplete && !optJson)
         optAnsi = true;
 
     std::string source;
@@ -167,6 +198,11 @@ int main(int argc, char** argv) {
           << ", \"infos\": " << diags.count(bminor::Severity::Info) << "},\n"
           << "  \"diagnostics\": " << diags.toJson();
         if (optSymbols) o << ",\n  \"symbols\": " << sem->table.toJson();
+        if (optHover)
+            o << ",\n  \"hover\": " << bminor::hoverJson(bminor::hover(tokens, *sem, source, hoverLine, hoverCol));
+        if (optComplete)
+            o << ",\n  \"completion\": "
+              << bminor::completionJson(bminor::complete(source, tokens, *sem, compLine, compCol));
         o << "\n}\n";
         if (!htmlPath.empty()) {
             std::vector<bminor::HlCategory> cats = bminor::classifyTokens(tokens, *program, diags);
@@ -193,6 +229,8 @@ int main(int argc, char** argv) {
     }
     if (optAst) bminor::dumpAst(*program, std::cout);
     if (optSymbols) sem->table.dump(std::cout);
+    if (optHover) std::cout << bminor::hoverText(bminor::hover(tokens, *sem, source, hoverLine, hoverCol));
+    if (optComplete) std::cout << bminor::completionText(bminor::complete(source, tokens, *sem, compLine, compCol));
 
     if (optAnsi || !htmlPath.empty()) {
         std::vector<bminor::HlCategory> cats = bminor::classifyTokens(tokens, *program, diags);
@@ -206,6 +244,8 @@ int main(int argc, char** argv) {
     }
 
     std::cout.flush();
+    // --hover / --complete are editor queries: their diagnostics are shown only with --check.
+    if ((optHover || optComplete) && !optCheck) optNoDiag = true;
     if (!optNoDiag) {
         diags.print(std::cerr, source);
         if (diags.count() > 0) {
@@ -214,5 +254,6 @@ int main(int argc, char** argv) {
                       << diags.count(bminor::Severity::Info) << " info message(s)\n";
         }
     }
+    if ((optHover || optComplete) && !optCheck) return 0;   // the query itself succeeded
     return diags.hasErrors() ? 1 : 0;
 }
