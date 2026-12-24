@@ -17,7 +17,7 @@ build/test_%.o: tests/test_%.cpp
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-run_tests: $(LIB_OBJ) build/test_main.o
+run_tests: $(LIB_OBJ) build/test_main.o build/test_semantic.o
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 ll1check: tools/ll1check.cpp

@@ -6,31 +6,11 @@
 #include "bminor/highlighter.h"
 #include "bminor/lexer.h"
 #include "bminor/parser.h"
+#include "check.h"
 
 using namespace bminor;
 
-static int g_checks = 0, g_failed = 0;
-
-#define CHECK(cond)                                                              \
-    do {                                                                         \
-        ++g_checks;                                                              \
-        if (!(cond)) {                                                           \
-            ++g_failed;                                                          \
-            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << "  " #cond << "\n"; \
-        }                                                                        \
-    } while (0)
-
-#define CHECK_EQ(a, b)                                                           \
-    do {                                                                         \
-        ++g_checks;                                                              \
-        auto va = (a);                                                           \
-        auto vb = (b);                                                           \
-        if (!(va == vb)) {                                                       \
-            ++g_failed;                                                          \
-            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << "  " #a " == " #b \
-                      << "\n   left : " << va << "\n   right: " << vb << "\n";   \
-        }                                                                        \
-    } while (0)
+int g_checks = 0, g_failed = 0;
 
 // ------------------------------------------------------------------ helpers
 
@@ -507,12 +487,15 @@ static void testHighlighter() {
     CHECK(contains(renderHtml(src, "t", r->tokens, cats, r->diags), "<span class=\"kw\">function</span>"));
 }
 
+void runPhase2Tests();   // tests/test_semantic.cpp
+
 int main() {
     testLexer();
     testParser();
     testRecovery();
     testFuzz();
     testHighlighter();
+    runPhase2Tests();
     std::cout << (g_checks - g_failed) << "/" << g_checks << " checks passed\n";
     return g_failed == 0 ? 0 : 1;
 }
