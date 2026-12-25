@@ -1,0 +1,9 @@
+(function) scale(value: integer, by: integer) -> integer
+  kind:         function
+  type:         function integer (integer, integer)
+  signature:    (integer, integer) -> integer
+  scope:        Global Scope
+  declared at:  examples/completion_demo.bm:9:1
+  defined at:   9:1
+  references:   1 (17:11)
+  used:         yes

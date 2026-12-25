@@ -1,0 +1,20 @@
+{
+  "file": "examples/factorial.bm",
+  "summary": {"errors": 0, "warnings": 0, "infos": 0},
+  "diagnostics": [],
+  "symbols": {"kind": "global", "name": "Global Scope", "depth": 0,
+    "symbols": [
+      {"name": "factorial", "kind": "function", "type": "function integer (integer)", "scope": "Global Scope", "definition_loc": {"file": "examples/factorial.bm", "line": 2, "column": 1}, "references": [{"file": "examples/factorial.bm", "line": 4, "column": 16}], "signature": {"parameters": ["integer"], "return": "integer", "text": "(integer) -> integer", "has_body": true}, "is_initialized": true, "is_used": true}
+    ],
+    "children": [
+      {"kind": "function", "name": "Function Scope [factorial]", "depth": 1,
+        "symbols": [
+          {"name": "n", "kind": "parameter", "type": "integer", "scope": "Function Scope [factorial]", "definition_loc": {"file": "examples/factorial.bm", "line": 2, "column": 31}, "references": [{"file": "examples/factorial.bm", "line": 3, "column": 9}, {"file": "examples/factorial.bm", "line": 4, "column": 12}, {"file": "examples/factorial.bm", "line": 4, "column": 26}], "signature": null, "is_initialized": true, "is_used": true}
+        ],
+        "children": [
+          {"kind": "block", "name": "Block Scope [if-true branch]", "depth": 2,
+            "symbols": [],
+            "children": []}
+        ]}
+    ]}
+}

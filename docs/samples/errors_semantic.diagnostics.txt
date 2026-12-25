@@ -1,0 +1,59 @@
+examples/errors_semantic.bm:6:1: info: global variable 'count' is declared but never used [semantic]
+  count: integer = 0;
+  ^~~~~
+examples/errors_semantic.bm:7:1: error: 'count' is already declared as a global variable in the global scope [semantic]
+  count: boolean;                       // Duplicate declaration (global scope)
+  ^~~~~
+examples/errors_semantic.bm:6:1: note: previous declaration of 'count' is here
+examples/errors_semantic.bm:10:11: error: use of undeclared identifier 'undeclared' [semantic]
+      print undeclared;                 // Undefined symbol
+            ^~~~~~~~~~
+examples/errors_semantic.bm:11:18: error: cannot initialize 'x' of type integer with a value of type string [semantic]
+      x: integer = "hi";                // Type mismatch in assignment / initialization
+                   ^~~~
+examples/errors_semantic.bm:12:15: error: argument 1 ('c') of 'writechar' must be char, but got integer [semantic]
+      writechar(65);                    // Type mismatch in function call (char expected)
+                ^~
+examples/errors_semantic.bm:4:1: note: 'writechar' is declared here as writechar(c: char) -> void
+examples/errors_semantic.bm:14:5: error: 'y' is already declared in this scope (as a local variable) [semantic]
+      y: char;                          // Duplicate declaration (same scope)
+      ^
+examples/errors_semantic.bm:13:5: note: previous declaration of 'y' is here
+examples/errors_semantic.bm:15:11: error: function 'foo' expects 1 argument but 2 were given [semantic]
+      print foo(1, 2);                  // Wrong number of arguments
+            ^~~~~~~~~
+examples/errors_semantic.bm:5:1: note: 'foo' is declared here as foo(n: integer) -> integer
+examples/errors_semantic.bm:17:9: warning: variable 'x' shadows the local variable 'x' declared in an outer scope [semantic]
+          x: integer = 5;               // Variable shadows outer declaration (warning)
+          ^
+examples/errors_semantic.bm:11:5: note: shadowed declaration is here
+examples/errors_semantic.bm:21:11: warning: variable 'z' is used before it has been assigned a value [semantic]
+      print z;                          // Use before initialization (warning)
+            ^
+examples/errors_semantic.bm:20:5: note: 'z' is declared here without an initializer
+examples/errors_semantic.bm:22:5: info: variable 'unused' is declared but never used [semantic]
+      unused: string = "never read";    // Unused variable (info)
+      ^~~~~~
+examples/errors_semantic.bm:23:9: error: the condition of 'if' must be boolean, but it has type integer [semantic]
+      if (x) { print 1; }               // Condition must be boolean
+          ^
+examples/errors_semantic.bm:25:11: error: a string cannot be indexed; in B-Minor only arrays support [ ] [semantic]
+      print s[0];                       // Strings cannot be indexed
+            ^
+examples/errors_semantic.bm:27:7: error: an array index must be an integer, but got boolean [semantic]
+      a[true] = 'q';                    // Index must be integer, element type mismatch
+        ^~~~
+examples/errors_semantic.bm:27:15: error: cannot assign a value of type char to an array element of type integer [semantic]
+      a[true] = 'q';                    // Index must be integer, element type mismatch
+                ^~~
+examples/errors_semantic.bm:28:12: warning: variable 'y' is used before it has been assigned a value [semantic]
+      return y == 0;                    // Return type mismatch (boolean returned)
+             ^
+examples/errors_semantic.bm:13:5: note: 'y' is declared here without an initializer
+examples/errors_semantic.bm:28:12: error: function 'main' must return integer, but this returns boolean [semantic]
+      return y == 0;                    // Return type mismatch (boolean returned)
+             ^~~~~~
+examples/errors_semantic.bm:32:12: error: function 'isEven' must return boolean, but this returns integer [semantic]
+      return n % 2;                     // Return type mismatch (integer returned)
+             ^~~~~
+12 error(s), 3 warning(s), 2 info message(s)

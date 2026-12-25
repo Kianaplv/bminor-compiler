@@ -1,0 +1,6 @@
+context: call-argument (argument 2 of 'scale' (parameter 'by'))
+prefix: "f"
+expected type: integer
+Label   Kind      Detail
+------  --------  --------------------
+factor  variable  integer   [matches integer]

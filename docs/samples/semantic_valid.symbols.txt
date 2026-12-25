@@ -1,0 +1,43 @@
+Global Scope
+  [var]       'total'  : integer                                 defined at 5:1
+              refs: 22:5, 23:21, 24:33 | initialized: yes | used: yes
+  [var]       'primes' : array [5] integer                       defined at 6:1
+              refs: 13:22, 16:20, 16:38, 18:29, 19:19 | initialized: yes | used: yes
+  [var]       'grid'   : array [2] array [2] integer             defined at 7:1
+              refs: 22:17 | initialized: yes | used: yes
+  [function]  'sum'    : (array [] integer, integer) -> integer  prototype at 9:1, defined at 28:1
+              refs: 13:18 | used: yes
+  [function]  'isEven' : (integer) -> boolean                    prototype at 10:1, defined at 35:1
+              refs: 16:13 | used: yes
+  [function]  'main'   : () -> integer                           defined at 12:1
+              refs: (none) | used: no
+  Function Scope [main]
+    [var]  's'    : integer  defined at 13:5
+           refs: 22:13, 23:37 | initialized: yes | used: yes
+    [var]  'i'    : integer  defined at 14:5
+           refs: 15:10, 15:17, 15:24, 16:27, 16:45, 18:36, 19:26 | initialized: yes | used: yes
+    [var]  'done' : boolean  defined at 23:5
+           refs: 24:9 | initialized: yes | used: yes
+    Block Scope [for body]
+      (no new declarations)
+      Block Scope [if-true branch]
+        (no new declarations)
+      Block Scope [if-false branch]
+        [var]  'half' : integer  defined at 18:13
+               refs: 19:50 | initialized: yes | used: yes
+    Block Scope [if-true branch]
+      (no new declarations)
+  Function Scope [sum]
+    [param]  'a'      : array [] integer  defined at 28:24
+             refs: 31:47 | initialized: yes | used: yes
+    [param]  'n'      : integer           defined at 28:45
+             refs: 31:21 | initialized: yes | used: yes
+    [var]    'result' : integer           defined at 29:5
+             refs: 31:29, 31:38, 32:12 | initialized: yes | used: yes
+    [var]    'i'      : integer           defined at 30:5
+             refs: 31:10, 31:17, 31:24, 31:49 | initialized: yes | used: yes
+    Block Scope [for body]
+      (no new declarations)
+  Function Scope [isEven]
+    [param]  'n' : integer  defined at 35:27
+             refs: 36:12 | initialized: yes | used: yes

@@ -9,6 +9,7 @@
 body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;margin:2rem;}
 pre{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:14px;line-height:1.5;padding:1rem;border:1px solid var(--op);border-radius:6px;overflow:auto;}
 .kw{color:var(--kw);font-weight:bold}.ty{color:var(--ty)}.id{color:var(--fg)}.fn{color:var(--fn)}.lit{color:var(--lit)}.str{color:var(--str)}.op,.pn{color:var(--op)}.cm{color:var(--cm);font-style:italic}.err{color:var(--err);text-decoration:underline wavy var(--err)}
+.mark-err{text-decoration:underline wavy var(--err)}.mark-warn{text-decoration:underline wavy #d29922}.mark-info{text-decoration:underline dotted var(--op)}span[title]{cursor:help}
 .legend span{margin-right:1rem;font-family:monospace}.diags{color:var(--err);font-family:monospace;white-space:pre-wrap}
 </style>
 </head>
@@ -17,42 +18,93 @@ pre{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:1
 <pre class="code"><span class="cm">/* B-Minor feature tour:
    declarations, arrays, control flow, operators, literals */</span>
 
-<span class="id">limit</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">10</span><span class="pn">;</span>
-<span class="id">greeting</span><span class="pn">:</span> <span class="ty">string</span> <span class="op">=</span> <span class="str">&quot;hello\tworld\n&quot;</span><span class="pn">;</span>
-<span class="id">initial</span><span class="pn">:</span> <span class="ty">char</span> <span class="op">=</span> <span class="str">'x'</span><span class="pn">;</span>
-<span class="id">flag</span><span class="pn">:</span> <span class="ty">boolean</span> <span class="op">=</span> <span class="lit">true</span><span class="pn">;</span>
-<span class="id">primes</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">5</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="lit">2</span><span class="pn">,</span> <span class="lit">3</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">,</span> <span class="lit">7</span><span class="pn">,</span> <span class="lit">11</span><span class="pn">}</span><span class="pn">;</span>
-<span class="id">grid</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="pn">{</span><span class="lit">1</span><span class="pn">,</span> <span class="lit">2</span><span class="pn">}</span><span class="pn">,</span> <span class="pn">{</span><span class="lit">3</span><span class="pn">,</span> <span class="lit">4</span><span class="pn">}</span><span class="pn">}</span><span class="pn">;</span>
+<span class="id" title="(global variable) limit: integer
+declared at 4:1 in Global Scope">limit</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">10</span><span class="pn">;</span>
+<span class="id" title="(global variable) greeting: string
+declared at 5:1 in Global Scope">greeting</span><span class="pn">:</span> <span class="ty">string</span> <span class="op">=</span> <span class="str">&quot;hello\tworld\n&quot;</span><span class="pn">;</span>
+<span class="id" title="(global variable) initial: char
+declared at 6:1 in Global Scope">initial</span><span class="pn">:</span> <span class="ty">char</span> <span class="op">=</span> <span class="str">'x'</span><span class="pn">;</span>
+<span class="id" title="(global variable) flag: boolean
+declared at 7:1 in Global Scope">flag</span><span class="pn">:</span> <span class="ty">boolean</span> <span class="op">=</span> <span class="lit">true</span><span class="pn">;</span>
+<span class="id" title="(global variable) primes: array [5] integer
+declared at 8:1 in Global Scope">primes</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">5</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="lit">2</span><span class="pn">,</span> <span class="lit">3</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">,</span> <span class="lit">7</span><span class="pn">,</span> <span class="lit">11</span><span class="pn">}</span><span class="pn">;</span>
+<span class="id mark-info" title="(global variable) grid: array [2] array [2] integer
+declared at 9:1 in Global Scope
+info: global variable 'grid' is declared but never used">grid</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">2</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="pn">{</span><span class="lit">1</span><span class="pn">,</span> <span class="lit">2</span><span class="pn">}</span><span class="pn">,</span> <span class="pn">{</span><span class="lit">3</span><span class="pn">,</span> <span class="lit">4</span><span class="pn">}</span><span class="pn">}</span><span class="pn">;</span>
 
-<span class="fn">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span><span class="pn">;</span>          <span class="cm">// prototype</span>
+<span class="fn" title="(function) square(x: integer) -&gt; integer
+declared at 11:1 in Global Scope">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span><span class="pn">;</span>          <span class="cm">// prototype</span>
 
-<span class="fn">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
-    <span class="kw">return</span> <span class="id">x</span> <span class="op">*</span> <span class="id">x</span><span class="pn">;</span>
+<span class="fn" title="(function) square(x: integer) -&gt; integer
+declared at 11:1 in Global Scope">square</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id" title="(parameter) x: integer
+declared at 13:27 in Function Scope [square]">x</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="kw">return</span> <span class="id" title="(parameter) x: integer
+declared at 13:27 in Function Scope [square]">x</span> <span class="op">*</span> <span class="id" title="(parameter) x: integer
+declared at 13:27 in Function Scope [square]">x</span><span class="pn">;</span>
 <span class="pn">}</span>
 
-<span class="fn">sum</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">a</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="pn">]</span> <span class="ty">integer</span><span class="pn">,</span> <span class="id">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
-    <span class="id">total</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
-    <span class="id">i</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
-    <span class="kw">for</span> <span class="pn">(</span><span class="id">i</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span> <span class="id">i</span> <span class="op">&lt;</span> <span class="id">n</span><span class="pn">;</span> <span class="id">i</span><span class="op">++</span><span class="pn">)</span> <span class="pn">{</span>
-        <span class="id">total</span> <span class="op">=</span> <span class="id">total</span> <span class="op">+</span> <span class="id">a</span><span class="pn">[</span><span class="id">i</span><span class="pn">]</span><span class="pn">;</span>
+<span class="fn" title="(function) sum(a: array [] integer, n: integer) -&gt; integer
+declared at 17:1 in Global Scope">sum</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id" title="(parameter) a: array [] integer
+declared at 17:24 in Function Scope [sum]">a</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="pn">]</span> <span class="ty">integer</span><span class="pn">,</span> <span class="id" title="(parameter) n: integer
+declared at 17:45 in Function Scope [sum]">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="id" title="(local variable) total: integer
+declared at 18:5 in Function Scope [sum]">total</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
+    <span class="id" title="(local variable) i: integer
+declared at 19:5 in Function Scope [sum]">i</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="kw">for</span> <span class="pn">(</span><span class="id" title="(local variable) i: integer
+declared at 19:5 in Function Scope [sum]">i</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span> <span class="id" title="(local variable) i: integer
+declared at 19:5 in Function Scope [sum]">i</span> <span class="op">&lt;</span> <span class="id" title="(parameter) n: integer
+declared at 17:45 in Function Scope [sum]">n</span><span class="pn">;</span> <span class="id" title="(local variable) i: integer
+declared at 19:5 in Function Scope [sum]">i</span><span class="op">++</span><span class="pn">)</span> <span class="pn">{</span>
+        <span class="id" title="(local variable) total: integer
+declared at 18:5 in Function Scope [sum]">total</span> <span class="op">=</span> <span class="id" title="(local variable) total: integer
+declared at 18:5 in Function Scope [sum]">total</span> <span class="op">+</span> <span class="id" title="(parameter) a: array [] integer
+declared at 17:24 in Function Scope [sum]">a</span><span class="pn">[</span><span class="id" title="(local variable) i: integer
+declared at 19:5 in Function Scope [sum]">i</span><span class="pn">]</span><span class="pn">;</span>
     <span class="pn">}</span>
-    <span class="kw">return</span> <span class="id">total</span><span class="pn">;</span>
+    <span class="kw">return</span> <span class="id" title="(local variable) total: integer
+declared at 18:5 in Function Scope [sum]">total</span><span class="pn">;</span>
 <span class="pn">}</span>
 
-<span class="fn">main</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
-    <span class="id">count</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
-    <span class="kw">while</span> <span class="pn">(</span><span class="id">count</span> <span class="op">&lt;</span> <span class="id">limit</span> <span class="op">&amp;&amp;</span> <span class="op">!</span><span class="pn">(</span><span class="id">flag</span> <span class="op">==</span> <span class="lit">false</span><span class="pn">)</span><span class="pn">)</span> <span class="pn">{</span>
-        <span class="kw">if</span> <span class="pn">(</span><span class="id">count</span> <span class="op">%</span> <span class="lit">2</span> <span class="op">==</span> <span class="lit">0</span><span class="pn">)</span> <span class="kw">print</span> <span class="id">count</span><span class="pn">,</span> <span class="str">&quot; is even\n&quot;</span><span class="pn">;</span>
-        <span class="kw">else</span> <span class="kw">print</span> <span class="id">count</span><span class="pn">,</span> <span class="str">&quot; is odd\n&quot;</span><span class="pn">;</span>
-        <span class="id">count</span><span class="op">++</span><span class="pn">;</span>
+<span class="fn" title="(function) main() -&gt; integer
+declared at 26:1 in Global Scope">main</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
+    <span class="kw">while</span> <span class="pn">(</span><span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span> <span class="op">&lt;</span> <span class="id" title="(global variable) limit: integer
+declared at 4:1 in Global Scope">limit</span> <span class="op">&amp;&amp;</span> <span class="op">!</span><span class="pn">(</span><span class="id" title="(global variable) flag: boolean
+declared at 7:1 in Global Scope">flag</span> <span class="op">==</span> <span class="lit">false</span><span class="pn">)</span><span class="pn">)</span> <span class="pn">{</span>
+        <span class="kw">if</span> <span class="pn">(</span><span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span> <span class="op">%</span> <span class="lit">2</span> <span class="op">==</span> <span class="lit">0</span><span class="pn">)</span> <span class="kw">print</span> <span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span><span class="pn">,</span> <span class="str">&quot; is even\n&quot;</span><span class="pn">;</span>
+        <span class="kw">else</span> <span class="kw">print</span> <span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span><span class="pn">,</span> <span class="str">&quot; is odd\n&quot;</span><span class="pn">;</span>
+        <span class="id" title="(local variable) count: integer
+declared at 27:5 in Function Scope [main]">count</span><span class="op">++</span><span class="pn">;</span>
     <span class="pn">}</span>
-    <span class="id">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="op">-</span><span class="lit">2</span> <span class="op">^</span> <span class="lit">3</span> <span class="op">^</span> <span class="lit">2</span> <span class="op">+</span> <span class="lit">10</span> <span class="op">/</span> <span class="lit">3</span> <span class="op">-</span> <span class="lit">1</span><span class="pn">;</span>
-    <span class="id">y</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
-    <span class="id">y</span> <span class="op">=</span> <span class="id">x</span> <span class="op">=</span> <span class="fn">square</span><span class="pn">(</span><span class="lit">3</span><span class="pn">)</span><span class="pn">;</span>
-    <span class="kw">print</span> <span class="fn">sum</span><span class="pn">(</span><span class="id">primes</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">)</span><span class="pn">,</span> <span class="id">greeting</span><span class="pn">,</span> <span class="id">initial</span><span class="pn">,</span> <span class="str">'\n'</span><span class="pn">;</span>
+    <span class="id mark-info" title="(local variable) x: integer
+declared at 33:5 in Function Scope [main]
+info: variable 'x' is declared but never used">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="op">-</span><span class="lit">2</span> <span class="op">^</span> <span class="lit">3</span> <span class="op">^</span> <span class="lit">2</span> <span class="op">+</span> <span class="lit">10</span> <span class="op">/</span> <span class="lit">3</span> <span class="op">-</span> <span class="lit">1</span><span class="pn">;</span>
+    <span class="id mark-info" title="(local variable) y: integer
+declared at 34:5 in Function Scope [main]
+info: variable 'y' is declared but never used">y</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="id" title="(local variable) y: integer
+declared at 34:5 in Function Scope [main]">y</span> <span class="op">=</span> <span class="id" title="(local variable) x: integer
+declared at 33:5 in Function Scope [main]">x</span> <span class="op">=</span> <span class="fn" title="(function) square(x: integer) -&gt; integer
+declared at 11:1 in Global Scope">square</span><span class="pn">(</span><span class="lit">3</span><span class="pn">)</span><span class="pn">;</span>
+    <span class="kw">print</span> <span class="fn" title="(function) sum(a: array [] integer, n: integer) -&gt; integer
+declared at 17:1 in Global Scope">sum</span><span class="pn">(</span><span class="id" title="(global variable) primes: array [5] integer
+declared at 8:1 in Global Scope">primes</span><span class="pn">,</span> <span class="lit">5</span><span class="pn">)</span><span class="pn">,</span> <span class="id" title="(global variable) greeting: string
+declared at 5:1 in Global Scope">greeting</span><span class="pn">,</span> <span class="id" title="(global variable) initial: char
+declared at 6:1 in Global Scope">initial</span><span class="pn">,</span> <span class="str">'\n'</span><span class="pn">;</span>
     <span class="kw">for</span> <span class="pn">(</span><span class="pn">;</span><span class="pn">;</span><span class="pn">)</span> <span class="pn">{</span> <span class="kw">return</span> <span class="lit">0</span><span class="pn">;</span> <span class="pn">}</span>
 <span class="pn">}</span>
 </pre>
+<h2>Diagnostics</h2>
+<div class="diags">examples/all_features.bm:9:1: info: global variable 'grid' is declared but never used [semantic]
+examples/all_features.bm:33:5: info: variable 'x' is declared but never used [semantic]
+examples/all_features.bm:34:5: info: variable 'y' is declared but never used [semantic]
+</div>
 <p class="legend"><span class="kw">keyword</span><span class="ty">type</span><span class="id">variable</span><span class="fn">function</span><span class="lit">number / boolean</span><span class="str">string / char</span><span class="op">operator</span><span class="cm">comment</span><span class="err">error</span></p>
 </body>
 </html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>examples/errors_semantic.bm</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f2328;--kw:#0b3fae;--ty:#007c80;--fn:#8a6500;--lit:#c25b00;--str:#2a7d2e;--op:#6b7280;--cm:#7a828c;--err:#d1242f;}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--kw:#79a8ff;--ty:#4fd1d1;--fn:#f2cc60;--lit:#ffa657;--str:#7ee787;--op:#9aa4b2;--cm:#8b949e;--err:#ff7b72;}}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;margin:2rem;}
+pre{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;font-size:14px;line-height:1.5;padding:1rem;border:1px solid var(--op);border-radius:6px;overflow:auto;}
+.kw{color:var(--kw);font-weight:bold}.ty{color:var(--ty)}.id{color:var(--fg)}.fn{color:var(--fn)}.lit{color:var(--lit)}.str{color:var(--str)}.op,.pn{color:var(--op)}.cm{color:var(--cm);font-style:italic}.err{color:var(--err);text-decoration:underline wavy var(--err)}
+.mark-err{text-decoration:underline wavy var(--err)}.mark-warn{text-decoration:underline wavy #d29922}.mark-info{text-decoration:underline dotted var(--op)}span[title]{cursor:help}
+.legend span{margin-right:1rem;font-family:monospace}.diags{color:var(--err);font-family:monospace;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>examples/errors_semantic.bm</h1>
+<pre class="code"><span class="cm">/* Semantic errors, warnings and infos - one per row of the phase 2 error table.
+   Run:  ./bminor --check examples/errors_semantic.bm   (or --format json)        */</span>
+
+<span class="fn" title="(function) writechar(c: char) -&gt; void
+declared at 4:1 in Global Scope">writechar</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">void</span> <span class="pn">(</span><span class="id">c</span><span class="pn">:</span> <span class="ty">char</span><span class="pn">)</span><span class="pn">;</span>
+<span class="fn" title="(function) foo(n: integer) -&gt; integer
+declared at 5:1 in Global Scope">foo</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="id">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span><span class="pn">;</span>
+<span class="id mark-info" title="(global variable) count: integer
+declared at 6:1 in Global Scope
+info: global variable 'count' is declared but never used">count</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">0</span><span class="pn">;</span>
+<span class="id mark-err" title="error: 'count' is already declared as a global variable in the global scope">count</span><span class="pn">:</span> <span class="ty">boolean</span><span class="pn">;</span>                       <span class="cm">// Duplicate declaration (global scope)</span>
+
+<span class="fn" title="(function) main() -&gt; integer
+declared at 9:1 in Global Scope">main</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">integer</span> <span class="pn">(</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="kw">print</span> <span class="id mark-err" title="undefined symbol 'undeclared'
+error: use of undeclared identifier 'undeclared'">undeclared</span><span class="pn">;</span>                 <span class="cm">// Undefined symbol</span>
+    <span class="id" title="(local variable) x: integer
+declared at 11:5 in Function Scope [main]">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="str mark-err" title="error: cannot initialize 'x' of type integer with a value of type string">&quot;hi&quot;</span><span class="pn">;</span>                <span class="cm">// Type mismatch in assignment / initialization</span>
+    <span class="fn" title="(function) writechar(c: char) -&gt; void
+declared at 4:1 in Global Scope">writechar</span><span class="pn">(</span><span class="lit mark-err" title="error: argument 1 ('c') of 'writechar' must be char, but got integer">65</span><span class="pn">)</span><span class="pn">;</span>                    <span class="cm">// Type mismatch in function call (char expected)</span>
+    <span class="id" title="(local variable) y: integer
+declared at 13:5 in Function Scope [main]">y</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="id mark-err" title="(local variable) y: integer
+declared at 13:5 in Function Scope [main]
+error: 'y' is already declared in this scope (as a local variable)">y</span><span class="pn">:</span> <span class="ty">char</span><span class="pn">;</span>                          <span class="cm">// Duplicate declaration (same scope)</span>
+    <span class="kw">print</span> <span class="fn mark-err" title="(function) foo(n: integer) -&gt; integer
+declared at 5:1 in Global Scope
+error: function 'foo' expects 1 argument but 2 were given">foo</span><span class="pn">(</span><span class="lit">1</span><span class="pn">,</span> <span class="lit">2</span><span class="pn">)</span><span class="pn">;</span>                  <span class="cm">// Wrong number of arguments</span>
+    <span class="kw">if</span> <span class="pn">(</span><span class="id" title="(local variable) x: integer
+declared at 11:5 in Function Scope [main]">x</span> <span class="op">&gt;</span> <span class="lit">0</span><span class="pn">)</span> <span class="pn">{</span>
+        <span class="id mark-warn" title="(local variable) x: integer
+declared at 17:9 in Block Scope [if-true branch]
+warning: variable 'x' shadows the local variable 'x' declared in an outer scope">x</span><span class="pn">:</span> <span class="ty">integer</span> <span class="op">=</span> <span class="lit">5</span><span class="pn">;</span>               <span class="cm">// Variable shadows outer declaration (warning)</span>
+        <span class="kw">print</span> <span class="id" title="(local variable) x: integer
+declared at 17:9 in Block Scope [if-true branch]">x</span><span class="pn">;</span>
+    <span class="pn">}</span>
+    <span class="id" title="(local variable) z: integer
+declared at 20:5 in Function Scope [main]">z</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">;</span>
+    <span class="kw">print</span> <span class="id mark-warn" title="(local variable) z: integer
+declared at 20:5 in Function Scope [main]
+warning: variable 'z' is used before it has been assigned a value">z</span><span class="pn">;</span>                          <span class="cm">// Use before initialization (warning)</span>
+    <span class="id mark-info" title="(local variable) unused: string
+declared at 22:5 in Function Scope [main]
+info: variable 'unused' is declared but never used">unused</span><span class="pn">:</span> <span class="ty">string</span> <span class="op">=</span> <span class="str">&quot;never read&quot;</span><span class="pn">;</span>    <span class="cm">// Unused variable (info)</span>
+    <span class="kw">if</span> <span class="pn">(</span><span class="id mark-err" title="(local variable) x: integer
+declared at 11:5 in Function Scope [main]
+error: the condition of 'if' must be boolean, but it has type integer">x</span><span class="pn">)</span> <span class="pn">{</span> <span class="kw">print</span> <span class="lit">1</span><span class="pn">;</span> <span class="pn">}</span>               <span class="cm">// Condition must be boolean</span>
+    <span class="id" title="(local variable) s: string
+declared at 24:5 in Function Scope [main]">s</span><span class="pn">:</span> <span class="ty">string</span> <span class="op">=</span> <span class="str">&quot;abc&quot;</span><span class="pn">;</span>
+    <span class="kw">print</span> <span class="id mark-err" title="(local variable) s: string
+declared at 24:5 in Function Scope [main]
+error: a string cannot be indexed; in B-Minor only arrays support [ ]">s</span><span class="pn">[</span><span class="lit">0</span><span class="pn">]</span><span class="pn">;</span>                       <span class="cm">// Strings cannot be indexed</span>
+    <span class="id" title="(local variable) a: array [3] integer
+declared at 26:5 in Function Scope [main]">a</span><span class="pn">:</span> <span class="kw">array</span> <span class="pn">[</span><span class="lit">3</span><span class="pn">]</span> <span class="ty">integer</span> <span class="op">=</span> <span class="pn">{</span><span class="lit">1</span><span class="pn">,</span> <span class="lit">2</span><span class="pn">,</span> <span class="lit">3</span><span class="pn">}</span><span class="pn">;</span>
+    <span class="id" title="(local variable) a: array [3] integer
+declared at 26:5 in Function Scope [main]">a</span><span class="pn">[</span><span class="lit mark-err" title="error: an array index must be an integer, but got boolean">true</span><span class="pn">]</span> <span class="op">=</span> <span class="str mark-err" title="error: cannot assign a value of type char to an array element of type integer">'q'</span><span class="pn">;</span>                    <span class="cm">// Index must be integer, element type mismatch</span>
+    <span class="kw">return</span> <span class="id mark-err" title="(local variable) y: integer
+declared at 13:5 in Function Scope [main]
+warning: variable 'y' is used before it has been assigned a value
+error: function 'main' must return integer, but this returns boolean">y</span> <span class="op">==</span> <span class="lit">0</span><span class="pn">;</span>                    <span class="cm">// Return type mismatch (boolean returned)</span>
+<span class="pn">}</span>
+
+<span class="fn" title="(function) isEven(n: integer) -&gt; boolean
+declared at 31:1 in Global Scope">isEven</span><span class="pn">:</span> <span class="kw">function</span> <span class="ty">boolean</span> <span class="pn">(</span><span class="id" title="(parameter) n: integer
+declared at 31:27 in Function Scope [isEven]">n</span><span class="pn">:</span> <span class="ty">integer</span><span class="pn">)</span> <span class="op">=</span> <span class="pn">{</span>
+    <span class="kw">return</span> <span class="id mark-err" title="(parameter) n: integer
+declared at 31:27 in Function Scope [isEven]
+error: function 'isEven' must return boolean, but this returns integer">n</span> <span class="op">%</span> <span class="lit">2</span><span class="pn">;</span>                     <span class="cm">// Return type mismatch (integer returned)</span>
+<span class="pn">}</span>
+</pre>
+<h2>Diagnostics</h2>
+<div class="diags">examples/errors_semantic.bm:7:1: error: 'count' is already declared as a global variable in the global scope [semantic]
+examples/errors_semantic.bm:10:11: error: use of undeclared identifier 'undeclared' [semantic]
+examples/errors_semantic.bm:11:18: error: cannot initialize 'x' of type integer with a value of type string [semantic]
+examples/errors_semantic.bm:12:15: error: argument 1 ('c') of 'writechar' must be char, but got integer [semantic]
+examples/errors_semantic.bm:14:5: error: 'y' is already declared in this scope (as a local variable) [semantic]
+examples/errors_semantic.bm:15:11: error: function 'foo' expects 1 argument but 2 were given [semantic]
+examples/errors_semantic.bm:17:9: warning: variable 'x' shadows the local variable 'x' declared in an outer scope [semantic]
+examples/errors_semantic.bm:21:11: warning: variable 'z' is used before it has been assigned a value [semantic]
+examples/errors_semantic.bm:23:9: error: the condition of 'if' must be boolean, but it has type integer [semantic]
+examples/errors_semantic.bm:25:11: error: a string cannot be indexed; in B-Minor only arrays support [ ] [semantic]
+examples/errors_semantic.bm:27:7: error: an array index must be an integer, but got boolean [semantic]
+examples/errors_semantic.bm:27:15: error: cannot assign a value of type char to an array element of type integer [semantic]
+examples/errors_semantic.bm:28:12: warning: variable 'y' is used before it has been assigned a value [semantic]
+examples/errors_semantic.bm:28:12: error: function 'main' must return integer, but this returns boolean [semantic]
+examples/errors_semantic.bm:32:12: error: function 'isEven' must return boolean, but this returns integer [semantic]
+examples/errors_semantic.bm:6:1: info: global variable 'count' is declared but never used [semantic]
+examples/errors_semantic.bm:22:5: info: variable 'unused' is declared but never used [semantic]
+</div>
+<p class="legend"><span class="kw">keyword</span><span class="ty">type</span><span class="id">variable</span><span class="fn">function</span><span class="lit">number / boolean</span><span class="str">string / char</span><span class="op">operator</span><span class="cm">comment</span><span class="err">error</span></p>
+</body>
+</html>
