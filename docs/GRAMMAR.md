@@ -1,22 +1,22 @@
-# گرامر زبان B-Minor و طراحی تحلیلگر نحوی
+# B-Minor Grammar and Parser Design
 
-* پیاده‌سازی پارسر: `src/parser.cpp` — **تحلیلگر بازگشتی نزولی (Recursive-Descent)** از نوع **LL(1)**، با یک نقطه‌ی
-  پیش‌نگری دوتایی (LL(2)) که در بخش ۵ توضیح داده شده است.
-* همین گرامر به شکل BNF خالص در `grammar/bminor.bnf` آمده و ابزار `tools/ll1check.cpp` مجموعه‌های FIRST/FOLLOW را
-  از روی آن محاسبه و تعارض‌های LL(1) را گزارش می‌کند (خروجی کامل: `docs/first_follow_output.txt`).
-* نمادگذاری EBNF: `{ X }` تکرار صفر یا بیشتر، `[ X ]` اختیاری، `|` انتخاب، `'x'` پایانه‌ی تحت‌اللفظی، و
-  نام‌های بزرگ (`IDENT`، `INT_LIT`، `CHAR_LIT`، `STRING_LIT`، `BOOL_LIT`) دسته‌ی توکن‌های لغوی هستند.
+* Parser implementation: `src/parser.cpp` — a **recursive-descent** parser of type **LL(1)**, with one point of
+  two-token lookahead (LL(2)) explained in section 4.
+* The same grammar in plain BNF is in `grammar/bminor.bnf`; the tool `tools/ll1check.cpp` computes its FIRST/FOLLOW sets
+  and reports LL(1) conflicts (full output: `docs/first_follow_output.txt`).
+* EBNF notation: `{ X }` zero or more repetitions, `[ X ]` optional, `|` alternative, `'x'` a literal terminal, and
+  upper-case names (`IDENT`, `INT_LIT`, `CHAR_LIT`, `STRING_LIT`, `BOOL_LIT`) are lexical token categories.
 
-## ۱. گرامر کامل (EBNF)
+## 1. Complete grammar (EBNF)
 
 ```ebnf
-(* ---------- برنامه و اعلان‌ها ---------- *)
+(* ---------- program and declarations ---------- *)
 program        ::= { decl } EOF ;
 decl           ::= IDENT ':' decl_tail ;
 decl_tail      ::= 'function' return_type '(' [ param_list ] ')' func_body
                  | type_spec [ '=' initializer ] ';' ;
-func_body      ::= ';'                     (* نمونه‌ی اولیه / prototype *)
-                 | '=' block ;             (* تعریف تابع *)
+func_body      ::= ';'                     (* prototype *)
+                 | '=' block ;             (* function definition *)
 param_list     ::= param { ',' param } ;
 param          ::= IDENT ':' type_spec ;
 return_type    ::= type_spec | 'void' ;
@@ -25,10 +25,10 @@ type_spec      ::= 'integer' | 'boolean' | 'char' | 'string'
 initializer    ::= expr
                  | '{' [ initializer { ',' initializer } ] '}' ;
 
-(* ---------- دستورها ---------- *)
+(* ---------- statements ---------- *)
 statement      ::= block | if_stmt | for_stmt | while_stmt | print_stmt
                  | return_stmt
-                 | decl                    (* وقتی دو توکن بعدی IDENT ':' باشند *)
+                 | decl                    (* when the next two tokens are IDENT ':' *)
                  | expr_stmt ;
 block          ::= '{' { statement } '}' ;
 if_stmt        ::= 'if' '(' expr ')' statement [ 'else' statement ] ;
@@ -39,64 +39,65 @@ return_stmt    ::= 'return' [ expr ] ';' ;
 expr_stmt      ::= expr ';' ;
 expr_list      ::= expr { ',' expr } ;
 
-(* ---------- عبارت‌ها: از کم‌اولویت‌ترین تا پراولویت‌ترین ---------- *)
+(* ---------- expressions: from lowest to highest precedence ---------- *)
 expr           ::= assignment ;
-assignment     ::= logical_or [ '=' assignment ] ;                         (* راست‌شرکت‌پذیر *)
+assignment     ::= logical_or [ '=' assignment ] ;                         (* right-associative *)
 logical_or     ::= logical_and { '||' logical_and } ;
 logical_and    ::= comparison  { '&&' comparison } ;
 comparison     ::= additive { ( '<' | '<=' | '>' | '>=' | '==' | '!=' ) additive } ;
 additive       ::= multiplicative { ( '+' | '-' ) multiplicative } ;
 multiplicative ::= power { ( '*' | '/' | '%' ) power } ;
-power          ::= unary [ '^' power ] ;                                   (* راست‌شرکت‌پذیر *)
+power          ::= unary [ '^' power ] ;                                   (* right-associative *)
 unary          ::= ( '-' | '!' ) unary | postfix ;
 postfix        ::= primary { '[' expr ']' | '(' [ expr_list ] ')' | '++' | '--' } ;
 primary        ::= INT_LIT | CHAR_LIT | STRING_LIT | BOOL_LIT | IDENT
                  | '(' expr ')' ;
 ```
 
-### جدول تقدم و شرکت‌پذیری عملگرها (از بالاترین)
+### Operator precedence and associativity (highest first)
 
-| سطح | عملگرها | شرکت‌پذیری |
+| Level | Operators | Associativity |
 |---|---|---|
-| ۱ | `( )` گروه‌بندی، `[ ]` اندیس، `f( )` فراخوانی | چپ |
-| ۲ | `++ --` پسوندی | چپ |
-| ۳ | `-` `!` پیشوندی (یکانی) | راست |
-| ۴ | `^` توان | راست |
-| ۵ | `* / %` | چپ |
-| ۶ | `+ -` | چپ |
-| ۷ | `< <= > >= == !=` | چپ |
-| ۸ | `&&` | چپ |
-| ۹ | `\|\|` | چپ |
-| ۱۰ | `=` انتساب | راست |
+| 1 | `( )` grouping, `[ ]` indexing, `f( )` call | left |
+| 2 | postfix `++ --` | left |
+| 3 | prefix (unary) `-` `!` | right |
+| 4 | `^` exponentiation | right |
+| 5 | `* / %` | left |
+| 6 | `+ -` | left |
+| 7 | `< <= > >= == !=` | left |
+| 8 | `&&` | left |
+| 9 | `\|\|` | left |
+| 10 | `=` assignment | right |
 
-نتیجه: `-a ^ b` برابر `(-a) ^ b` است؛ `2 ^ 3 ^ 2` برابر `2 ^ (3 ^ 2)`؛ `a = b = c` برابر `a = (b = c)`.
+Consequences: `-a ^ b` is `(-a) ^ b`; `2 ^ 3 ^ 2` is `2 ^ (3 ^ 2)`; `a = b = c` is `a = (b = c)`.
 
-## ۲. بررسی بازگشت چپ (Left Recursion)
+## 2. Left recursion
 
-شکل طبیعی و ریاضی قواعد عبارت‌ها بازگشت چپ دارد، مثلاً:
+The natural, mathematical form of the expression rules is left-recursive, for example:
 
 ```
-additive ::= additive ('+' | '-') multiplicative | multiplicative        (* بازگشت چپ مستقیم *)
+additive ::= additive ('+' | '-') multiplicative | multiplicative        (* direct left recursion *)
 postfix  ::= postfix '[' expr ']' | postfix '(' args ')' | postfix '++' | primary
 ```
 
-چنین قاعده‌ای در تحلیلگر بازگشتی نزولی به **بازگشت بی‌نهایت** می‌انجامد (تابع `additive` اولین کارش فراخوانی
-خودش است). حذف بازگشت چپ با تبدیل `A ::= A α | β` به `A ::= β { α }` انجام شده است:
+In a recursive-descent parser such a rule leads to **infinite recursion** (the first thing the function `additive`
+does is call itself). Left recursion is removed by rewriting `A ::= A α | β` as `A ::= β { α }`:
 
 ```
 additive ::= multiplicative { ( '+' | '-' ) multiplicative }
 postfix  ::= primary { '[' expr ']' | '(' [ expr_list ] ')' | '++' | '--' }
 ```
 
-برای همه‌ی سطوح دوتایی چپ‌شرکت‌پذیر (`||` `&&` مقایسه `+ -` `* / %`) همین کار انجام شده و حلقه‌ی `while` در پارسر
-(تابع `parseLeftAssoc`) ساختار چپ‌شرکت‌پذیر `((a - b) - c)` را می‌سازد. برای `^` و `=` که **راست‌شرکت‌پذیرند**،
-بازگشت راست (`power ::= unary [ '^' power ]`) بدون هیچ مشکلی برای LL(1) استفاده شده است.
-گرامر نهایی (و فرم BNF آن در `grammar/bminor.bnf`) هیچ بازگشت چپی ندارد: در هر قاعده، اولین نماد سمت راست
-یا پایانه است یا غیرپایانه‌ای پایین‌تر در سلسله‌مراتب تقدم.
+The same is done for every left-associative binary level (`||`, `&&`, comparison, `+ -`, `* / %`), and a `while`
+loop in the parser (function `parseLeftAssoc`) builds the left-associative structure `((a - b) - c)`. For `^` and
+`=`, which are **right-associative**, right recursion (`power ::= unary [ '^' power ]`) is used, which poses no
+problem for LL(1).
+The final grammar (and its BNF form in `grammar/bminor.bnf`) has no left recursion: in every rule the first symbol on
+the right-hand side is either a terminal or a non-terminal lower in the precedence hierarchy.
 
-## ۳. نگاشت غیرپایانه‌ها به توابع پارسر
+## 3. Mapping of non-terminals to parser functions
 
-| غیرپایانه | تابع | | غیرپایانه | تابع |
+| Non-terminal | Function | | Non-terminal | Function |
 |---|---|---|---|---|
 | `program` | `parseProgram` | | `assignment` | `parseAssignment` |
 | `decl` / `decl_tail` | `parseDeclaration` | | `logical_or` | `parseOr` |
@@ -106,62 +107,67 @@ postfix  ::= primary { '[' expr ']' | '(' [ expr_list ] ')' | '++' | '--' }
 | `statement` | `parseStatement` | | `multiplicative` | `parseMultiplicative` |
 | `block` | `parseBlock` | | `power` | `parsePower` |
 | `if/for/while/print/return` | `parseIf` … `parseReturn` | | `unary` | `parseUnary` |
-| `expr_stmt` | در `parseStatementInner` | | `postfix` / `primary` | `parsePostfix` / `parsePrimary` |
+| `expr_stmt` | inside `parseStatementInner` | | `postfix` / `primary` | `parsePostfix` / `parsePrimary` |
 
-## ۴. FIRST / FOLLOW و تعارض‌های LL(1)
+## 4. FIRST / FOLLOW and LL(1) conflicts
 
-مجموعه‌ها با `make ll1check && ./ll1check grammar/bminor.bnf --sets` محاسبه می‌شوند. چند مورد مهم:
+The sets are computed with `make ll1check && ./ll1check grammar/bminor.bnf --sets`. Some important ones:
 
-| غیرپایانه | FIRST |
+| Non-terminal | FIRST |
 |---|---|
 | `type_spec` | `'integer' 'boolean' 'char' 'string' 'array'` |
 | `statement` | `'{' 'if' 'for' 'while' 'print' 'return' IDENT '-' '!' '(' INT_LIT CHAR_LIT STRING_LIT BOOL_LIT` |
 | `expr` / `unary` / `power` | `'-' '!' '(' IDENT INT_LIT CHAR_LIT STRING_LIT BOOL_LIT` |
 | `primary` | `'(' IDENT INT_LIT CHAR_LIT STRING_LIT BOOL_LIT` |
 
-اجرای ابزار روی گرامر **دقیقاً دو تعارض** گزارش می‌کند؛ هر دو شناخته‌شده و در پارسر صریحاً حل شده‌اند:
+Running the tool on the grammar reports **exactly two conflicts**; both are well known and resolved explicitly in the
+parser:
 
 ```
 conflict in 'statement' on {IDENT}
     alt 7: decl          (FIRST = IDENT)
-    alt 8: expr_stmt     (FIRST شامل IDENT)
+    alt 8: expr_stmt     (FIRST contains IDENT)
 conflict in 'else_part' on {'else'}
     alt 1: 'else' statement
-    alt 2: eps           (FOLLOW(else_part) شامل 'else')
+    alt 2: eps           (FOLLOW(else_part) contains 'else')
 Number of LL(1) conflicts: 2
 ```
 
-### تعارض ۱ — اعلان محلی در برابر عبارت‌دستور (`IDENT`)
+### Conflict 1 — local declaration vs. expression statement (`IDENT`)
 
-`x: integer = 3;` (اعلان) و `x = 3;` (عبارت) هر دو با `IDENT` شروع می‌شوند. **راه‌حل: پیش‌نگری دوتایی LL(2).**
-اگر توکن بعد از `IDENT` علامت `:` باشد اعلان است. این تصمیم بدون ابهام است چون `:` در هیچ عبارتی ظاهر نمی‌شود
-(B-Minor عملگر شرطی `?:` یا برچسب ندارد). پیاده‌سازی: در `parseStatementInner` شرط `peek(1).kind == COLON`.
-در سطح بالای برنامه (`program`) همین قاعده برای تشخیص شروع اعلان استفاده می‌شود. بنابراین گرامر LL(2) است
-(تنها در همین یک نقطه).
+`x: integer = 3;` (a declaration) and `x = 3;` (an expression) both start with `IDENT`. **Resolution: two-token
+lookahead, LL(2).** If the token after `IDENT` is `:`, it is a declaration. This decision is unambiguous because `:`
+never appears inside an expression (B-Minor has no conditional operator `?:` and no labels). Implementation: the
+condition `peek(1).kind == COLON` in `parseStatementInner`. The same rule detects the start of a declaration at the top
+level (`program`). The grammar is therefore LL(2) at this single point only.
 
-### تعارض ۲ — else معلق (Dangling Else)
+### Conflict 2 — dangling else
 
-در `if (a) if (b) x; else y;` توکن `else` هم می‌تواند به `if` درونی تعلق بگیرد و هم (از نظر FOLLOW) به `if` بیرونی.
-**راه‌حل: تطبیق حریصانه** — `else` همیشه به نزدیک‌ترین `if` بدون `else` می‌چسبد. در پارسر بازگشتی نزولی با شرط
-`if (match(KW_ELSE))` بلافاصله بعد از پایان دستور `then` پیاده شده و ابهام را به‌صورت استاندارد (مثل C) حل می‌کند.
-(تست `Dangling else binds to the nearest if` در `tests/test_main.cpp`.)
+In `if (a) if (b) x; else y;` the `else` could belong to the inner `if` or (according to FOLLOW) to the outer one.
+**Resolution: greedy matching** — an `else` always binds to the nearest `if` that has no `else` yet. In the
+recursive-descent parser this is the check `if (match(KW_ELSE))` right after the `then` statement, which resolves the
+ambiguity in the standard way (as in C). (Test `Dangling else binds to the nearest if` in `tests/test_main.cpp`.)
 
-سایر قاعده‌ها (شامل تمام غیرپایانه‌های کمکی `*_tail`, `*_rest`) در آزمون LL(1) تعارضی ندارند.
+All other rules (including the helper non-terminals `*_tail`, `*_rest`) have no LL(1) conflicts.
 
-## ۵. درخت نحو انتزاعی (AST)
+## 5. Abstract syntax tree (AST)
 
-تعریف در `include/bminor/ast.h`. هر گره دارای:
+Defined in `include/bminor/ast.h`. Every node has:
 
-* **موقعیت** (`SourceLoc`: فایل، خط، ستون، offset) اولین توکن همان ساختار؛
-* **فیلد نوع** `std::shared_ptr<TypeInfo> type` که پس از تحلیل نحوی `nullptr` است و در فاز بعد پر می‌شود.
+* a **location** (`SourceLoc`: file, line, column, offset) of the first token of its construct;
+* `endOffset`, the byte offset just after its last token (used for diagnostic lengths and for the scope ranges that
+  code completion relies on; added in phase 2);
+* a **type slot** `TypePtr type` that is `nullptr` after parsing and is filled in by the semantic analyzer (phase 2)
+  for every expression; `bminor --ast` prints it after analysis.
 
-| گره‌های برگ | `Identifier`, `IntLiteral`, `CharLiteral`, `StringLiteral`, `BoolLiteral` (و `ErrorExpr`, `ErrorStmt`) |
+| Leaf nodes | `Identifier`, `IntLiteral`, `CharLiteral`, `StringLiteral`, `BoolLiteral` (and `ErrorExpr`, `ErrorStmt`) |
 |---|---|
-| گره‌های داخلی عبارت | `BinaryExpr`, `UnaryExpr`, `PostfixExpr`, `AssignExpr`, `CallExpr`, `IndexExpr`, `InitList` |
-| گره‌های داخلی دستور | `Block`, `IfStmt`, `ForStmt`, `WhileStmt`, `PrintStmt`, `ReturnStmt`, `ExprStmt` |
-| اعلان‌ها و نوع‌ها | `Program`, `VarDecl`, `FuncDecl` (نمونه‌ی اولیه: `body == nullptr`), `Param`, `TypeNode` |
+| Inner expression nodes | `BinaryExpr`, `UnaryExpr`, `PostfixExpr`, `AssignExpr`, `CallExpr`, `IndexExpr`, `InitList` |
+| Inner statement nodes | `Block`, `IfStmt`, `ForStmt`, `WhileStmt`, `PrintStmt`, `ReturnStmt`, `ExprStmt` |
+| Declarations and types | `Program`, `VarDecl`, `FuncDecl` (prototype: `body == nullptr`), `Param`, `TypeNode` |
 
-خروجی `bminor --ast file.bm` برای `return n * factorial(n - 1);` همان ساختار راهنمای پروژه را می‌دهد:
+For `return n * factorial(n - 1);` the output of `bminor --ast file.bm` has the structure given in the project handout
+(after semantic analysis each expression line also ends with its type, e.g. `: integer`):
 
 ```
 ReturnStmt
@@ -173,20 +179,23 @@ ReturnStmt
         right: IntLiteral(value=1, loc=3:30)
 ```
 
-## ۶. بازیابی خطا (Panic-Mode Recovery)
+## 6. Error recovery (panic mode)
 
-* هر خطا با پیام مناسب و موقعیت (`file:line:col`) ثبت می‌شود و تحلیل ادامه می‌یابد؛ برنامه هرگز متوقف نمی‌شود.
-* **سطح دستور** (`synchronizeStmt`): توکن‌ها تا یک نقطه‌ی همگام‌سازی نادیده گرفته می‌شوند: بلافاصله بعد از `;`،
-  یا قبل از `}` (برای بلاک بیرونی)، یا قبل از کلمات `if for while return print`، یا شروع یک اعلان (`IDENT :`).
-  به‌جای دستور خراب یک گره `ErrorStmt` در AST می‌ماند.
-* **سطح بالا** (`synchronizeTopLevel`): اعلان خراب تا `;` یا از روی کل بدنه‌ی `{ ... }` (با شمارش آکولاد) یا تا اعلان بعدی
-  پرش می‌شود؛ پرانتزهای متوازن نیز یک‌جا رد می‌شوند.
-* **بازیابی با درج توکن**: برای `;` `)` `]` گم‌شده خطا گزارش می‌شود و پارسر طوری ادامه می‌دهد که انگار توکن وجود داشت
-  (مثال راهنما: `if (y > 0 {` ← «expected ')' ...» ولی بدنه‌ی `if` به‌درستی تحلیل می‌شود). موقعیت خطا انتهای توکن قبلی است.
-* **بازیابی محلی پارامتر**: پارامتر خراب تا `,` یا `)` رد می‌شود ولی بدنه‌ی تابع تحلیل می‌شود.
-* برای جلوگیری از پیام‌های زنجیره‌ای: برای یک توکن بیش از یک خطا ثبت نمی‌شود و بعد از خطای لغوی، پیام‌های
-  «گم‌شدن توکن» ناشی از آن سرکوب می‌شوند.
-* تضمین پیشرفت: در هر حلقه اگر دستور بدون مصرف توکن برگردد، یک توکن مصرف می‌شود؛ بنابراین حلقه‌ی بی‌نهایت وجود ندارد
-  (با ۳۰۰۰ ورودی تصادفی آزموده شده است). عمق تو در تویی بیش از ۲۰۰ خطای «nested too deeply» می‌دهد تا پشته سرریز نشود.
+* Every error is recorded with a suitable message and position (`file:line:col`) and parsing continues; the program
+  never stops.
+* **Statement level** (`synchronizeStmt`): tokens are skipped up to a synchronization point: right after a `;`, before
+  a `}` (for the enclosing block), before the keywords `if for while return print`, or at the start of a declaration
+  (`IDENT :`). The broken statement is replaced by an `ErrorStmt` node in the AST.
+* **Top level** (`synchronizeTopLevel`): a broken declaration is skipped up to a `;`, over a whole `{ ... }` body
+  (counting braces), or up to the next declaration; balanced parentheses are skipped in one go.
+* **Recovery by token insertion:** for a missing `;` `)` `]` the error is reported and the parser continues as if the
+  token were present (handout example: `if (y > 0 {` → "expected ')' ...", yet the body of the `if` is parsed
+  correctly). The error is placed at the end of the previous token.
+* **Local parameter recovery:** a broken parameter is skipped up to `,` or `)`, but the function body is still parsed.
+* To avoid cascading messages, at most one error is recorded per token, and after a lexical error the "missing token"
+  messages it would cause are suppressed.
+* Guaranteed progress: if a statement returns without consuming any token, one token is consumed, so there are no
+  infinite loops (tested with 3000 random inputs). Nesting deeper than 200 levels gives a "nested too deeply" error so
+  that the stack cannot overflow.
 
-نمونه‌های ورودی خطادار: `examples/errors_lexical.bm` و `examples/errors_syntax.bm`.
+Erroneous sample inputs: `examples/errors_lexical.bm` and `examples/errors_syntax.bm`.
