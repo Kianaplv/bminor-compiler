@@ -1,80 +1,88 @@
 # B-Minor Front-End
 
-تحلیلگر لغوی (DFA)، گرامر EBNF، تحلیلگر نحوی بازگشتی نزولی LL(1)، درخت نحو انتزاعی (AST)، بازیابی خطا (Panic Mode)
-و رنگ‌آمیز نحوی مبتنی بر AST (خروجی ANSI و HTML) برای زبان **B-Minor** — **فاز ۱**.
+Lexical analyzer (DFA), EBNF grammar, LL(1) recursive-descent parser, abstract syntax tree (AST), panic-mode error
+recovery and an AST-based syntax highlighter (ANSI and HTML output) for the **B-Minor** language — **Phase 1**.
 
-**فاز ۲:** تحلیل معنایی — جدول نمادهای سلسله‌مراتبی با راهبرد دومرحله‌ای، حل نام‌ها و تشخیص Shadowing، سیستم نوع
-سخت‌گیرانه‌ی B-Minor، تحلیل جریان (استفاده پیش از مقداردهی، return جاافتاده)، موتور IntelliSense (تکمیل خودکار وابسته به
-زمینه و hover) و پیام‌های تشخیصی ساخت‌یافته (متنی و JSON). جزئیات: [`docs/SEMANTIC.md`](docs/SEMANTIC.md).
+**Phase 2:** semantic analysis — a hierarchical symbol table built with a two-pass strategy, name resolution with
+shadowing detection, the strict B-Minor type system, flow analysis (use before initialization, missing return), an
+IntelliSense engine (context-aware code completion and hover) and structured diagnostics (text and JSON).
+Details: [`docs/SEMANTIC.md`](docs/SEMANTIC.md).
 
-## ساخت و اجرا
+## Build and run
 
 ```bash
-make            # ساخت ./bminor
-make test       # ساخت و اجرای تست‌های واحد (./run_tests)
-make ll1check   # ابزار محاسبه‌ی FIRST/FOLLOW و تعارض‌های LL(1)
+make            # build ./bminor
+make test       # build and run the unit tests (./run_tests)
+make ll1check   # tool that computes FIRST/FOLLOW sets and LL(1) conflicts
 ```
 
-ویندوز (MinGW): `mingw32-make`؛ یا با CMake: `cmake -S . -B build && cmake --build build`.
+Windows (MinGW): `mingw32-make`; or with CMake: `cmake -S . -B build && cmake --build build`.
 
 ```bash
-./bminor examples/all_features.bm                  # کد رنگی در ترمینال (ANSI)
-./bminor --html out.html examples/all_features.bm  # صفحه‌ی HTML مستقل
-./bminor --tokens examples/factorial.bm            # جدول توکن‌ها (نوع، لکسم، فایل:خط:ستون)
+./bminor examples/all_features.bm                  # colored source in the terminal (ANSI)
+./bminor --html out.html examples/all_features.bm  # standalone HTML page
+./bminor --tokens examples/factorial.bm            # token table (kind, lexeme, file:line:column)
 ./bminor --token-stream examples/factorial.bm      # IDENT(factorial) COLON KW(function) ...
-./bminor --ast examples/factorial.bm               # درخت AST
-./ll1check grammar/bminor.bnf --sets               # مجموعه‌های FIRST/FOLLOW + تعارض‌ها
+./bminor --ast examples/factorial.bm               # AST dump
+./ll1check grammar/bminor.bnf --sets               # FIRST/FOLLOW sets + conflicts
 ```
 
-### فاز ۲: تحلیل معنایی و IntelliSense
+### Phase 2: semantic analysis and IntelliSense
 
-تحلیل معنایی همیشه بعد از پارس اجرا می‌شود؛ گزینه‌های زیر فقط تعیین می‌کنند چه چیزی چاپ شود.
+Semantic analysis always runs after parsing; the options below only select what is printed.
 
 ```bash
-./bminor --check examples/errors_semantic.bm            # فقط پیام‌های تشخیصی (لغوی، نحوی، معنایی)
-./bminor --symbols examples/semantic_valid.bm           # جدول نمادها به شکل درخت حوزه‌ها
-./bminor --ast examples/factorial.bm                    # AST با نوع محاسبه‌شده‌ی هر عبارت
-./bminor --complete 15:8 examples/completion_demo.bm    # پیشنهادهای تکمیل خودکار برای مکان‌نما در خط ۱۵ ستون ۸
-./bminor --hover 17:13 examples/completion_demo.bm      # اطلاعات نماد زیر مکان‌نما
-./bminor --format json --check --symbols examples/errors_semantic.bm   # خروجی ماشین‌خوان (یک شیء JSON روی stdout)
-./bminor --html out.html examples/errors_semantic.bm    # HTML با tooltip اطلاعات نماد و خط‌کشی خطا/هشدار
-./bminor --allow-forward-calls file.bm                  # پذیرش فراخوانی تابعی که پایین‌تر و بدون پروتوتایپ اعلان شده
+./bminor --check examples/errors_semantic.bm            # diagnostics only (lexical, syntax, semantic)
+./bminor --symbols examples/semantic_valid.bm           # symbol table as a tree of scopes
+./bminor --ast examples/factorial.bm                    # AST with the computed type of every expression
+./bminor --complete 15:8 examples/completion_demo.bm    # completion suggestions for a cursor at line 15, column 8
+./bminor --hover 17:13 examples/completion_demo.bm      # information about the symbol under the cursor
+./bminor --format json --check --symbols examples/errors_semantic.bm   # machine-readable output (one JSON object on stdout)
+./bminor --html out.html examples/errors_semantic.bm    # HTML with symbol tooltips and error/warning underlines
+./bminor --allow-forward-calls file.bm                  # accept calls to functions declared later without a prototype
 ```
 
-کد خروج: `0` بدون خطا (هشدار و info اثری ندارند)، `1` وجود خطای لغوی/نحوی/معنایی (خروجی رنگی باز هم تولید می‌شود)،
-`2` خطای استفاده/فایل. `--hover` و `--complete` پرس‌وجوی ویرایشگرند و `0` برمی‌گردانند (مگر همراه `--check`).
-پیام‌ها بر اساس محل مرتب‌شده روی `stderr` و به شکل `file:line:col: error|warning|info: message [lexical|syntax|semantic]`
-همراه با خط منبع، علامت `^~~~` به طول ناحیه‌ی خطا، و یادداشت‌های مرتبط (مثلاً محل اعلان قبلی) چاپ می‌شوند.
-در قالب JSON هر پیام شامل `severity`، `phase`، `code`، `message`، `file`، `line`، `column`، `length` و `notes` است.
+Exit status: `0` no errors (warnings and info messages do not count), `1` lexical/syntax/semantic errors found (the
+colored output is still produced), `2` usage or I/O error. `--hover` and `--complete` are editor queries and return
+`0` (unless combined with `--check`).
+Diagnostics are printed to `stderr`, sorted by position, in the form
+`file:line:col: error|warning|info: message [lexical|syntax|semantic]`, followed by the source line, a `^~~~` marker as
+long as the faulty region, and related notes (for example the location of a previous declaration).
+In JSON each diagnostic has `severity`, `phase`, `code`, `message`, `file`, `line`, `column`, `length` and `notes`.
 
 
-## ساختار پروژه و مستندات
+## Project layout and documentation
 
-- `src/`، `include/bminor/` — لکسر، پارسر، AST، رنگ‌آمیز، رابط خط فرمان
-- فاز ۲: `types` (سیستم نوع)، `symbol_table` (جدول نمادها و حوزه‌ها)، `semantic` (تحلیلگر دومرحله‌ای)،
-  `intellisense` (تکمیل خودکار و hover)، `diagnostics` (پیام‌های ساخت‌یافته و JSON)
-- `tests/` — تست‌های واحد فاز ۱ و ۲ (`make test`)، `examples/` — برنامه‌های B-Minor سالم و خطادار
-  (`errors_semantic.bm`، `semantic_valid.bm`، `completion_demo.bm` برای فاز ۲)
-- [`docs/SEMANTIC.md`](docs/SEMANTIC.md) — جدول نمادها، حوزه‌ها، ارجاع پیشرو، قواعد نوع، تحلیل جریان، IntelliSense، کدهای خطا،
-  فرض‌ها و محدودیت‌ها
-- [`docs/LEXER.md`](docs/LEXER.md) — عبارات منظم، DFA، طولانی‌ترین تطبیق، اولویت کلمات کلیدی، خطاهای لغوی
-- [`docs/GRAMMAR.md`](docs/GRAMMAR.md) — گرامر EBNF، حذف بازگشت چپ، FIRST/FOLLOW، تعارض‌ها، AST، بازیابی خطا
-- `grammar/bminor.bnf` — گرامر BNF (ورودی ابزار `ll1check`)
-- `docs/samples/` — نمونه خروجی HTML رنگی
+- `src/`, `include/bminor/` — lexer, parser, AST, highlighter, command-line interface
+- Phase 2: `types` (type system), `symbol_table` (symbols and scopes), `semantic` (two-pass analyzer),
+  `intellisense` (completion and hover), `diagnostics` (structured messages and JSON)
+- `tests/` — phase 1 and phase 2 unit tests (`make test`); `examples/` — valid and erroneous B-Minor programs
+  (`errors_semantic.bm`, `semantic_valid.bm`, `completion_demo.bm` for phase 2)
+- [`docs/SEMANTIC.md`](docs/SEMANTIC.md) — symbol table, scopes, forward references, type rules, flow analysis,
+  IntelliSense, diagnostic codes, assumptions and limitations
+- [`docs/LEXER.md`](docs/LEXER.md) — regular expressions, DFA, longest match, keyword priority, lexical errors
+- [`docs/GRAMMAR.md`](docs/GRAMMAR.md) — EBNF grammar, left-recursion removal, FIRST/FOLLOW, conflicts, AST, error recovery
+- `grammar/bminor.bnf` — BNF grammar (input of the `ll1check` tool)
+- `docs/samples/` — sample outputs (highlighted HTML, symbol tables, diagnostics, completion, hover)
 
-## تصمیم‌های اصلی طراحی
+## Main design decisions
 
-- **لکسر:** DFA دست‌نویس با طولانی‌ترین تطبیق؛ کلمات کلیدی بعد از پذیرش شناسه از جدول بررسی می‌شوند.
-- **پارسر:** بازگشتی نزولی LL(1) (با یک نقطه LL(2) برای اعلان محلی در برابر عبارت)؛ else معلق به نزدیک‌ترین `if` می‌چسبد.
-- **بازیابی خطا:** Panic Mode با نقاط همگام `;`، `}` و کلمات کلیدی دستور، و درج `;` `)` `]` گم‌شده.
-- **رنگ‌آمیزی:** مبتنی بر AST تا نام تابع از متغیر جدا شود.
-- **تحلیل معنایی (فاز ۲):** دو مرحله (پیمایش اعلان‌های سراسری، سپس حل نام و بررسی نوع به ترتیب متن)؛ درخت حوزه‌ها با
-  محدوده‌ی متنی هر حوزه؛ نوع `error` برای جلوگیری از خطای زنجیره‌ای؛ اعلان پیش از استفاده (پروتوتایپ برای ارجاع پیشرو).
-- **IntelliSense:** زمینه از روی توکن‌های قبل از مکان‌نما (کار روی کد ناقص)، نمادها از جدول نمادها و داخلی‌ترین حوزه‌ی
-  مکان‌نما؛ رتبه‌بندی با پیشوند، تطابق تقریبی، نوع مورد انتظار و عمق حوزه.
+- **Lexer:** hand-written DFA with longest match; keywords are looked up in a table after an identifier is accepted.
+- **Parser:** LL(1) recursive descent (with a single LL(2) point: local declaration vs. expression); a dangling
+  `else` binds to the nearest `if`.
+- **Error recovery:** panic mode with `;`, `}` and statement keywords as synchronization points, and insertion of a
+  missing `;` `)` `]`.
+- **Highlighting:** AST-based, so that function names are distinguished from variables.
+- **Semantic analysis (phase 2):** two passes (scan of the global declarations, then name resolution and type checking
+  in source order); a scope tree in which every scope knows its source range; an `error` type that prevents cascading
+  errors; declaration before use (prototypes enable forward references).
+- **IntelliSense:** the context comes from the tokens before the cursor (so it works on incomplete code); symbols come
+  from the symbol table and the innermost scope at the cursor; ranking by prefix, fuzzy match, expected type and scope
+  depth.
 
-## فرض‌های مربوط به زبان B-Minor
+## Assumptions about the B-Minor language
 
-زبان طبق مشخصات B-Minor کتاب *Introduction to Compilers and Language Design* (Thain) و مثال‌های فایل پروژه پیاده شده:
-اعلان‌ها به شکل `name: type [= value];`، توابع `f: function ret (params) = { ... }`، آرایه‌ها
-`array [n] type`، دستورهای `if/else for while print return`، و عملگرهای `^ * / % + - < <= > >= == != && || ! ++ -- =`.
+The language follows the B-Minor specification of *Introduction to Compilers and Language Design* (Thain) and the
+examples in the project handout: declarations `name: type [= value];`, functions `f: function ret (params) = { ... }`,
+arrays `array [n] type`, the statements `if/else for while print return`, and the operators
+`^ * / % + - < <= > >= == != && || ! ++ -- =`.
