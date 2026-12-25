@@ -1,50 +1,53 @@
-# فاز دوم: تحلیل معنایی و IntelliSense
+# Phase 2: Semantic Analysis and IntelliSense
 
-این سند طراحی تحلیلگر معنایی، جدول نمادها، سیستم نوع، موتور تکمیل خودکار، نمایش اطلاعات نماد (hover) و سامانه‌ی
-گزارش خطا را توضیح می‌دهد. ورودیِ این فاز همان AST فاز اول است؛ همه‌ی قابلیت‌های فاز اول حفظ شده‌اند.
+This document describes the design of the semantic analyzer, the symbol table, the type system, the code-completion
+engine, symbol information on hover, and the diagnostics system. The input of this phase is the phase 1 AST; every
+phase 1 feature is preserved.
 
-## ۱. ساختار کد
+## 1. Code layout
 
-| فایل | مسئولیت |
+| File | Responsibility |
 |---|---|
-| `include/bminor/types.h`، `src/types.cpp` | عبارت‌های نوع (`Type`): `integer` `boolean` `char` `string` `void` `array` `function` و نوع `error` |
-| `include/bminor/symbol_table.h`، `src/symbol_table.cpp` | `Symbol`، `Scope` (درخت حوزه‌ها)، `SymbolTable` (جستجو در زنجیره‌ی حوزه‌ها، چاپ متنی و JSON) |
-| `include/bminor/semantic.h`، `src/semantic.cpp` | تحلیلگر دومرحله‌ای: پیمایش اعلان‌ها، حل نام‌ها، بررسی نوع، تحلیل جریان مقداردهی |
-| `include/bminor/intellisense.h`، `src/intellisense.cpp` | تکمیل خودکار وابسته به زمینه و hover |
-| `include/bminor/diagnostics.h`، `src/diagnostics.cpp` | پیام‌های تشخیصی ساخت‌یافته (شدت، کد، فایل، خط، ستون، طول، یادداشت‌ها) و خروجی JSON |
-| `tests/test_semantic.cpp` | تست‌های فاز دوم (همراه با تست‌های فاز اول با `make test` اجرا می‌شوند) |
+| `include/bminor/types.h`, `src/types.cpp` | Type expressions (`Type`): `integer` `boolean` `char` `string` `void` `array` `function` and the `error` type |
+| `include/bminor/symbol_table.h`, `src/symbol_table.cpp` | `Symbol`, `Scope` (the scope tree), `SymbolTable` (lookup along the scope chain, text and JSON dump) |
+| `include/bminor/semantic.h`, `src/semantic.cpp` | Two-pass analyzer: declaration scan, name resolution, type checking, initialization flow analysis |
+| `include/bminor/intellisense.h`, `src/intellisense.cpp` | Context-aware code completion and hover |
+| `include/bminor/diagnostics.h`, `src/diagnostics.cpp` | Structured diagnostics (severity, code, file, line, column, length, notes) and JSON output |
+| `tests/test_semantic.cpp` | Phase 2 tests (run together with the phase 1 tests by `make test`) |
 
-تغییرهای لازم در فاز اول: هر گره‌ی AST حالا علاوه بر محل شروع، `endOffset` (انتهای آخرین توکن) دارد تا طول ناحیه‌ی خطا و
-محدوده‌ی هر حوزه در متن معلوم باشد؛ خانه‌ی `type` در هر گره با نوع محاسبه‌شده پر می‌شود (`--ast` آن را نشان می‌دهد)؛ و
-لکسر و پارسر خطاهایشان را با کد و طول دقیق گزارش می‌کنند.
+Changes needed in phase 1: every AST node now stores, besides its start location, an `endOffset` (the end of its last
+token) so that the length of an error region and the source range of each scope are known; the `type` slot of every
+expression node is filled with its computed type (`--ast` shows it); and the lexer and parser report their errors with
+a code and an exact length.
 
-## ۲. جدول نمادها
+## 2. Symbol table
 
-هر ورودی (`Symbol`) همه‌ی فیلدهای خواسته‌شده را دارد:
+Every entry (`Symbol`) has all the required fields:
 
-| فیلد صورت پروژه | پیاده‌سازی |
+| Field in the handout | Implementation |
 |---|---|
 | `name` | `Symbol::name` |
 | `kind` | `SymbolKind::Variable / Parameter / Function` |
-| `type` | `Symbol::type` (یک `Type`؛ برای تابع، نوع `function ret (params)`) |
-| `scope` | `Symbol::scope` — اشاره‌گر به گره‌ی حوزه‌ی دربرگیرنده |
-| `definition_loc` | `Symbol::definitionLoc` (فایل، خط، ستون نام در اولین اعلان) |
-| `references` | `Symbol::references` — همه‌ی محل‌های استفاده |
-| `signature` | `Symbol::signature()` مثل `(integer, char) -> boolean`؛ به‌علاوه‌ی `paramNames`، `prototypeLocs`، `bodyLoc` |
+| `type` | `Symbol::type` (a `Type`; for a function, the type `function ret (params)`) |
+| `scope` | `Symbol::scope` — pointer to the enclosing scope node |
+| `definition_loc` | `Symbol::definitionLoc` (file, line and column of the name in the first declaration) |
+| `references` | `Symbol::references` — every location where the symbol is used |
+| `signature` | `Symbol::signature()`, e.g. `(integer, char) -> boolean`; plus `paramNames`, `prototypeLocs`, `bodyLoc` |
 | `is_initialized` | `Symbol::isInitialized` |
-| `is_used` | `Symbol::isUsed` — فقط «خواندن» حساب می‌شود؛ سمت چپ انتساب استفاده نیست |
+| `is_used` | `Symbol::isUsed` — only *reads* count; the left-hand side of an assignment is not a use |
 
-### سلسله‌مراتب حوزه‌ها
+### Scope hierarchy
 
-حوزه‌ها یک درخت‌اند (`Scope::parent`، `Scope::children`). هر حوزه محدوده‌ی متنی‌اش `[begin, end)` را هم نگه می‌دارد تا
-موتور تکمیل بتواند داخلی‌ترین حوزه‌ی مکان‌نما را پیدا کند (`SymbolTable::scopeAt`).
+Scopes form a tree (`Scope::parent`, `Scope::children`). Each scope also records its source range `[begin, end)` so
+that the completion engine can find the innermost scope at the cursor (`SymbolTable::scopeAt`).
 
-* **Global Scope** — متغیرهای سراسری و توابع.
-* **Function Scope [f]** — پارامترها و اعلان‌های سطح اول بدنه‌ی `f`. مانند C، بدنه‌ی تابع حوزه‌ی جدیدی جدا از پارامترها
-  نمی‌سازد؛ پس `x: integer;` کنار پارامتری به نام `x` «اعلان تکراری» است، نه پوشاندن.
-* **Block Scope [...]** — برای هر بلوک `{...}`، و برای شاخه‌های `if` / `else` و بدنه‌ی `while` / `for` (حتی اگر بدنه یک
-  دستور تنها باشد؛ همان‌طور که در Listing 2 صورت پروژه «if-true branch» آمده). برچسب‌ها: `block`، `if-true branch`،
-  `if-false branch`، `while body`، `for body`.
+* **Global Scope** — global variables and functions.
+* **Function Scope [f]** — the parameters and the top-level declarations of the body of `f`. As in C, the function
+  body does not open a scope separate from the parameters, so `x: integer;` next to a parameter named `x` is a
+  *duplicate declaration*, not shadowing.
+* **Block Scope [...]** — for every `{...}` block, and for the branches of `if` / `else` and the bodies of `while` /
+  `for` (even when the body is a single statement, as in the handout's Listing 2 "if-true branch"). Labels: `block`,
+  `if-true branch`, `if-false branch`, `while body`, `for body`.
 
 ```
 $ ./bminor --symbols examples/factorial.bm
@@ -58,176 +61,192 @@ Global Scope
       (no new declarations)
 ```
 
-`--symbols --format json` همین درخت را با همه‌ی فیلدها به شکل JSON می‌دهد (نمونه: `docs/samples/`).
+`--symbols --format json` prints the same tree with all the fields as JSON (sample: `docs/samples/`).
 
-## ۳. راهبرد دومرحله‌ای و ارجاع پیشرو
+## 3. Two-pass strategy and forward references
 
-* **مرحله‌ی ۱ — پیمایش اعلان‌ها:** همه‌ی متغیرهای سراسری، پروتوتایپ‌ها و تعریف‌های توابع در Global Scope ثبت می‌شوند.
-  پروتوتایپ و تعریفِ یک تابع در یک نماد ادغام می‌شوند، **به شرطی که امضایشان دقیقاً یکی باشد** (نوع بازگشتی و نوع همه‌ی
-  پارامترها؛ نام پارامترها می‌تواند فرق کند — نام‌ها از تعریف برداشته می‌شوند). خطاها: `conflicting-declaration`
-  (امضای متفاوت)، `redefinition` (دو بدنه)، `duplicate-declaration` (نام تکراری متغیر/تابع).
-* **مرحله‌ی ۲ — حل ارجاعات:** بدنه‌ی توابع و مقداردهی‌های سراسری به ترتیب متن پیمایش می‌شوند و هر شناسه با زنجیره‌ی
-  حوزه‌ها به اعلانش وصل می‌شود.
+* **Pass 1 — declaration scan:** all global variables, prototypes and function definitions are entered into the
+  Global Scope. The prototype and the definition of a function are merged into one symbol, **provided their
+  signatures are identical** (return type and the types of all parameters; parameter names may differ — the names are
+  taken from the definition). Errors: `conflicting-declaration` (different signature), `redefinition` (two bodies),
+  `duplicate-declaration` (name already used by a variable/function).
+* **Pass 2 — reference resolution:** function bodies and global initializers are walked in source order, and every
+  identifier is bound to its declaration through the scope chain.
 
-**قاعده‌ی ارجاع پیشرو (طبق نکته‌ی صورت پروژه و مشخصات B-Minor):** جمع‌آوری اعلان‌ها در مرحله‌ی ۱ اجازه‌ی استفاده‌ی
-پیش از اعلان نمی‌دهد. B-Minor مثل C است: هر نام باید پیش از استفاده اعلان شده باشد و راه مجاز ارجاع پیشرو به تابع،
-**پروتوتایپ** است. استفاده از تابع یا متغیر سراسری‌ای که پایین‌تر اعلان شده خطای `use-before-declaration` می‌دهد (همراه با
-یادداشتی که محل اعلان را نشان می‌دهد و پیشنهاد افزودن پروتوتایپ). اینجا نقش مرحله‌ی ۱ این است که پیام دقیق باشد («پایین‌تر
-اعلان شده») به جای «تعریف‌نشده». اگر استاد/دستیار آموزشی فراخوانی پیشرو بدون پروتوتایپ را مجاز بداند، گزینه‌ی
-`--allow-forward-calls` آن را می‌پذیرد (متغیرهای سراسری همچنان باید پیش از استفاده اعلان شوند).
+**Forward-reference rule (per the note in the handout and the B-Minor specification):** collecting the declarations
+in pass 1 does not grant permission to use a name before its declaration. B-Minor is like C: every name must be
+declared before it is used, and the legal way to refer to a function ahead of its definition is a **prototype**. Using
+a function or global variable that is declared further down produces the error `use-before-declaration` (with a note
+pointing at the declaration and a suggestion to add a prototype). The role of pass 1 here is to make the message
+precise ("declared later") instead of "undefined". If the instructor/TA considers forward calls without a prototype
+legal, the option `--allow-forward-calls` accepts them (global variables must still be declared before use).
 
-## ۴. حل نام‌ها و Shadowing
+## 4. Name resolution and shadowing
 
-1. جستجو از حوزه‌ی جاری شروع می‌شود و حوزه‌به‌حوزه تا Global Scope بالا می‌رود.
-2. اگر نام پیدا نشود: خطای `undefined-symbol` با محل دقیق؛ اگر نام مشابهی در دسترس باشد پیشنهاد «did you mean» داده
-   می‌شود (فاصله‌ی ویرایشی با جابه‌جایی). هر نام تعریف‌نشده در هر تابع یک‌بار گزارش می‌شود تا خطای زنجیره‌ای نداشته باشیم.
-3. اعلان نامی که در یک حوزه‌ی بیرونیِ قابل‌مشاهده وجود دارد: هشدار `shadowed-declaration` به همراه یادداشت محل اعلان بیرونی.
-   اعلان دوباره در **همان** حوزه: خطای `duplicate-declaration`.
-4. هر ارجاع به **همان نماد** وصل می‌شود (نه به نام): `SemanticResult::symbolAt` از offset هر توکن شناسه به اشاره‌گر نماد نگاشت
-   دارد؛ دو نماد هم‌نام در حوزه‌های مختلف هیچ‌وقت قاطی نمی‌شوند (نمونه‌ی ۳ صورت پروژه در تست‌ها بررسی شده).
-5. مقداردهی اولیه پیش از ثبت نام بررسی می‌شود (ترتیب `decl_resolve` کتاب): در `x: integer = x + 1;` داخل یک تابع، `x`
-   سمت راست به `x` بیرونی اشاره می‌کند.
+1. The search starts in the current scope and moves outwards scope by scope up to the Global Scope.
+2. If the name is not found: error `undefined-symbol` at the exact position; if a similar name is visible, a
+   "did you mean" suggestion is given (edit distance with transpositions). Each undefined name is reported once per
+   function to avoid cascading errors.
+3. Declaring a name that exists in a visible outer scope: warning `shadowed-declaration`, with a note at the outer
+   declaration. Declaring it again in the **same** scope: error `duplicate-declaration`.
+4. Every reference is bound to **the symbol itself** (not to the name): `SemanticResult::symbolAt` maps the offset of
+   each identifier token to a symbol pointer, so two symbols with the same name in different scopes are never mixed up
+   (the handout's example 3 is checked in the tests).
+5. An initializer is checked before the name is bound (the order of the textbook's `decl_resolve`): in
+   `x: integer = x + 1;` inside a function, the `x` on the right refers to the outer `x`.
 
-## ۵. سیستم نوع
+## 5. Type system
 
-B-Minor سخت‌گیر است و **هیچ تبدیل ضمنی** ندارد. هر گره‌ی عبارت با نوعش حاشیه‌نویسی می‌شود.
+B-Minor is strict and has **no implicit conversions**. Every expression node is annotated with its type.
 
-| ساختار | قاعده | نوع نتیجه |
+| Construct | Rule | Result type |
 |---|---|---|
-| ثابت‌ها | عدد → `integer`، `true/false` → `boolean`، `'c'` → `char`، `"s"` → `string` | |
-| `+ - * / % ^` و `-` یکانی | هر دو عملوند `integer` | `integer` |
-| `< <= > >=` | هر دو `integer` (بخش ۷٫۳ کتاب) | `boolean` |
-| `== !=` | هم‌نوع، و نه `void` / `array` / `function` | `boolean` |
+| Literals | number → `integer`, `true/false` → `boolean`, `'c'` → `char`, `"s"` → `string` | |
+| `+ - * / % ^` and unary `-` | both operands `integer` | `integer` |
+| `< <= > >=` | both `integer` (textbook section 7.3) | `boolean` |
+| `== !=` | same type, and not `void` / `array` / `function` | `boolean` |
 | `&& \|\| !` | `boolean` | `boolean` |
-| `++ --` | عملوند `integer` و متغیر یا عنصر آرایه | `integer` |
-| انتساب `a = b` | نوع دو طرف دقیقاً یکی؛ کل آرایه قابل انتساب نیست؛ به تابع نمی‌شود انتساب داد | نوع سمت چپ |
-| فراخوانی `f(args)` | `f` باید تابع باشد؛ تعداد آرگومان‌ها برابر؛ نوع هر آرگومان دقیقاً نوع پارامتر (پارامتر `array []` آرایه با هر اندازه را می‌پذیرد) | نوع بازگشتی |
-| اندیس `a[i]` | `a` آرایه (رشته قابل اندیس نیست)، `i` از نوع `integer`؛ اندیس ثابتِ خارج از محدوده هشدار | نوع عنصر |
-| `return e` | نوع `e` = نوع بازگشتی تابع؛ تابع `void` مقدار برنمی‌گرداند؛ تابع غیر `void` باید مقدار برگرداند | |
-| شرط `if` / `while` / `for` | `boolean` | |
-| `print` | فقط `integer` `boolean` `char` `string` (نه آرایه، نه نتیجه‌ی تابع `void`) | |
-| اعلان متغیر | مقدار اولیه هم‌نوع؛ آرایه فقط با `{...}`؛ تعداد عناصر حداکثر اندازه‌ی آرایه؛ لیست‌های تودرتو برای آرایه‌ی چندبعدی | |
-| متغیر سراسری | مقدار اولیه باید ثابت باشد (`3`، `-3`، `'c'`، `"s"`، `true`، `{...}` از ثابت‌ها) | |
-| اندازه‌ی آرایه | ثابت صحیح مثبت؛ `array []` فقط برای پارامتر، یا وقتی مقدار اولیه‌ی `{...}` اندازه را معلوم می‌کند | |
-| نوع بازگشتی | `integer` `boolean` `char` `string` یا `void` (تابع آرایه برنمی‌گرداند) | |
-| `main` | باید `integer` برگرداند (خطا)؛ پارامترها: هیچ یا `(argc: integer, argv: array [] string)` (هشدار) | |
-| توابع تودرتو | مجاز نیستند (`nested-function`) | |
+| `++ --` | `integer` operand that is a variable or an array element | `integer` |
+| Assignment `a = b` | both sides exactly the same type; a whole array cannot be assigned; a function cannot be assigned to | type of the left side |
+| Call `f(args)` | `f` must be a function; same number of arguments; each argument exactly the parameter's type (an `array []` parameter accepts an array of any size) | return type |
+| Index `a[i]` | `a` is an array (a string cannot be indexed), `i` is `integer`; a constant out-of-range index is a warning | element type |
+| `return e` | type of `e` = the function's return type; a `void` function returns no value; a non-`void` function must return a value | |
+| `if` / `while` / `for` condition | `boolean` | |
+| `print` | only `integer` `boolean` `char` `string` (not an array, not the result of a `void` function) | |
+| Variable declaration | initializer of the same type; arrays only with `{...}`; at most as many elements as the array size; nested lists for multi-dimensional arrays | |
+| Global variable | the initializer must be a constant (`3`, `-3`, `'c'`, `"s"`, `true`, `{...}` of constants) | |
+| Array size | a positive integer constant; `array []` only for parameters, or when a `{...}` initializer determines the size | |
+| Return type | `integer` `boolean` `char` `string` or `void` (a function does not return an array) | |
+| `main` | must return `integer` (error); parameters: none or `(argc: integer, argv: array [] string)` (warning) | |
+| Nested functions | not allowed (`nested-function`) | |
 
-### جلوگیری از خطای زنجیره‌ای
+### Preventing cascading errors
 
-بعد از هر خطا نوع آن عبارت `error` می‌شود؛ نوع `error` با همه چیز سازگار فرض می‌شود و هیچ قاعده‌ای روی آن دوباره خطا نمی‌دهد.
-مثلاً `while (b + 1)` با `b: boolean` فقط **یک** خطا (عملوند نامعتبر) می‌دهد، نه خطای دوم «شرط boolean نیست». نماد تعریف‌نشده
-در هر تابع یک‌بار گزارش می‌شود و دستورهای خراب (`ErrorStmt`) که پارسر قبلاً گزارششان کرده نادیده گرفته می‌شوند. تحلیل هیچ‌وقت
-متوقف نمی‌شود و بقیه‌ی برنامه بررسی می‌شود.
+After an error the type of that expression becomes `error`; the `error` type is treated as compatible with everything
+and no rule reports an error on it again. For example, `while (b + 1)` with `b: boolean` gives **one** error (invalid
+operand), not a second one saying "the condition is not boolean". An undefined symbol is reported once per function,
+and broken statements (`ErrorStmt`) already reported by the parser are skipped. The analysis never stops; the rest of
+the program is still checked.
 
-## ۶. تحلیل جریان: مقداردهی و return
+## 6. Flow analysis: initialization and return
 
-تحلیلگر مجموعه‌ی متغیرهای محلیِ «قطعاً مقداردهی‌شده» را در طول مسیرهای اجرا دنبال می‌کند:
+The analyzer tracks the set of local variables that are *definitely initialized* along the execution paths:
 
-* `if/else`: اشتراک دو شاخه؛ `if` بدون `else`: اشتراک با حالت قبل.
-* حلقه‌ها: بدنه ممکن است اجرا نشود، پس بعد از حلقه حالتِ بعد از شرط برقرار است. `for(;;)` و `while(true)` (B-Minor
-  `break` ندارد) کد بعدشان را غیرقابل‌دسترس می‌کنند.
-* `return` مسیر را می‌بندد.
+* `if/else`: intersection of the two branches; `if` without `else`: intersection with the state before it.
+* Loops: the body may not run, so after the loop the state after the condition holds. `for(;;)` and `while(true)`
+  (B-Minor has no `break`) make the code after them unreachable.
+* `return` closes the path.
 
-نتیجه‌ها: هشدار `use-before-init` (خواندن متغیری که روی همه‌ی مسیرها مقدار نگرفته؛ یک‌بار برای هر متغیر)، و هشدار
-`missing-return` (رسیدن به انتهای تابع غیر `void` بدون `return`). پارامترها، متغیرهای سراسری (صفر می‌شوند) و آرایه‌ها
-(طبق مشخصات با صفر پر می‌شوند) مقداردهی‌شده حساب می‌شوند. پیام info `unused-variable` / `unused-parameter` برای نمادهایی
-است که هیچ‌وقت خوانده نشده‌اند.
+Results: the warning `use-before-init` (reading a variable that has not received a value on every path; once per
+variable), and the warning `missing-return` (reaching the end of a non-`void` function without a `return`).
+Parameters, global variables (zero-initialized) and arrays (filled with zeros per the specification) count as
+initialized. The info messages `unused-variable` / `unused-parameter` are for symbols that are never read.
 
-## ۷. موتور تکمیل خودکار
+## 7. Code-completion engine
 
-`./bminor --complete LINE:COL file.bm` (ستون بر حسب کاراکتر، از ۱).
+`./bminor --complete LINE:COL file.bm` (column counted in characters, starting at 1).
 
-**الف) تشخیص زمینه** از روی توکن‌های قبل از مکان‌نما (نه از AST، تا روی کد نیمه‌کاره هم کار کند):
+**a) Context detection** from the tokens before the cursor (not from the AST, so that it also works on incomplete
+code):
 
-| زمینه | تشخیص | پیشنهادها |
+| Context | Detected | Suggestions |
 |---|---|---|
-| `statement` | بعد از `;` `{` `}` `else` یا `)` سرآیند if/while/for | همه‌ی نمادهای قابل‌مشاهده + کلیدواژه‌های دستور (`if for while print return`) |
-| `expression` | بعد از عملگر، `=`، `return`، `print`، `,`، `[` | نمادها؛ توابع `void` حذف می‌شوند؛ نوع مورد انتظار از روی عملگر/طرف چپ انتساب/نوع بازگشتی تابع |
-| `call-argument` | داخل `f(...)`؛ شماره‌ی آرگومان با شمردن ویرگول‌های هم‌سطح | نمادهایی که نوعشان با پارامتر همان شماره جور است اول می‌آیند |
-| `condition` | داخل پرانتز `if` / `while` یا بخش دوم `for` | اول نمادهای `boolean` و `true/false` |
-| `type` | بعد از `:` | `integer boolean char string array` (+ `function` در سطح سراسری) |
-| `return-type` | بعد از `function` | `void integer boolean char string` |
-| `none` | داخل توضیح/رشته/عدد، یا درست بعد از یک عملوند کامل | هیچ |
+| `statement` | after `;` `{` `}` `else` or the `)` of an if/while/for header | all visible symbols + statement keywords (`if for while print return`) |
+| `expression` | after an operator, `=`, `return`, `print`, `,`, `[` | symbols; `void` functions are removed; expected type from the operator / left side of an assignment / the function's return type |
+| `call-argument` | inside `f(...)`; the argument number is found by counting the commas at the same nesting level | symbols whose type matches the parameter at that position come first |
+| `condition` | inside the parentheses of `if` / `while` or the second part of `for` | `boolean` symbols and `true/false` first |
+| `type` | after `:` | `integer boolean char string array` (+ `function` at the global level) |
+| `return-type` | after `function` | `void integer boolean char string` |
+| `none` | inside a comment/string/number, or right after a complete operand | nothing |
 
-**ب) پرس‌وجو از جدول نمادها:** داخلی‌ترین حوزه‌ی شامل مکان‌نما پیدا می‌شود و زنجیره تا Global بالا می‌رود. نمادی که بعد از
-مکان‌نما اعلان شده هنوز دیده نمی‌شود، نماد درونی نماد هم‌نام بیرونی را می‌پوشاند، و نمادهای حوزه‌های دیگر (مثلاً پارامترهای
-تابع دیگر) هرگز پیشنهاد نمی‌شوند.
+**b) Symbol-table query:** the innermost scope containing the cursor is found and the chain is walked up to Global.
+A symbol declared after the cursor is not visible yet, an inner symbol hides an outer symbol with the same name, and
+symbols of other scopes (for example the parameters of another function) are never suggested.
 
-**ج) فیلتر و رتبه‌بندی:** تطابق پیشوند با حروف دقیق > پیشوند بدون حساسیت به بزرگی حروف > تطابق تقریبی (زیردنباله، مثلاً
-`cnt` → `count`). سپس: هم‌خوانی با نوع مورد انتظار، نماد پیش از کلیدواژه، حوزه‌ی درونی‌تر، و ترتیب الفبایی.
+**c) Filtering and ranking:** case-sensitive prefix match > case-insensitive prefix match > fuzzy match
+(subsequence, e.g. `cnt` → `count`). Then: match with the expected type, symbols before keywords, deeper scope first,
+and alphabetical order.
 
-کد ناقص: پارسر با بازیابی خطای فاز اول همه‌ی اعلان‌های سالم را نگه می‌دارد و بلوکِ بسته‌نشده تا انتهای فایل امتداد می‌یابد؛
-بنابراین در نمونه‌ی ۵ صورت پروژه (`res|` در تابع ناقص) دقیقاً `result | variable | integer` پیشنهاد می‌شود.
+Incomplete code: the parser's phase 1 error recovery keeps every well-formed declaration, and an unclosed block extends
+to the end of the file; so in the handout's example 5 (`res|` in an incomplete function) exactly
+`result | variable | integer` is suggested.
 
-**د) Hover:** `./bminor --hover LINE:COL file.bm` شناسه‌ی زیر مکان‌نما (یا درست قبل از آن) را از طریق `symbolAt` به همان
-اعلانی که به آن ارجاع می‌دهد وصل می‌کند و نام، دسته، نوع، امضا (با نام پارامترها)، حوزه، محل اعلان/پروتوتایپ/تعریف،
-ارجاع‌ها و وضعیت مقداردهی/استفاده را نشان می‌دهد. در خروجی `--html` هم با نگه‌داشتن ماوس روی هر شناسه همین اطلاعات به
-صورت tooltip دیده می‌شود و خطا/هشدار/info معنایی زیر توکن مربوط خط‌کشی می‌شوند.
+**d) Hover:** `./bminor --hover LINE:COL file.bm` binds the identifier under (or right before) the cursor, through
+`symbolAt`, to the very declaration it refers to, and shows its name, kind, type, signature (with parameter names),
+scope, declaration/prototype/definition locations, references, and initialization/usage status. In the `--html`
+output the same information appears as a tooltip when the mouse rests on an identifier, and semantic errors, warnings
+and infos are underlined under the relevant token.
 
-## ۸. سامانه‌ی تشخیص و گزارش خطا
+## 8. Diagnostics and error reporting
 
-هر پیام: `severity` (error / warning / info)، `phase` (lexical / syntax / semantic)، `code`، `message`، `file`، `line`،
-`column`، `length` و در صورت نیاز `notes` (مثلاً محل اعلان قبلی). پیام‌ها بر اساس محل مرتب می‌شوند.
+Every message has `severity` (error / warning / info), `phase` (lexical / syntax / semantic), `code`, `message`,
+`file`, `line`, `column`, `length` and, when needed, `notes` (e.g. the location of a previous declaration). Messages are
+sorted by position.
 
-متنی (روی stderr):
+Text (on stderr):
 ```
 t.bm:8:18: error: cannot initialize 'x' of type integer with a value of type string [semantic]
       x: integer = "hi";
                    ^~~~
 ```
-JSON (`--format json`، روی stdout):
+JSON (`--format json`, on stdout):
 ```json
 {"severity": "error", "phase": "semantic", "code": "type-mismatch",
  "message": "cannot initialize 'x' of type integer with a value of type string",
  "file": "t.bm", "line": 8, "column": 18, "length": 4, "notes": []}
 ```
 
-| فاز | کد | شدت | نمونه |
+| Phase | Code | Severity | Example |
 |---|---|---|---|
 | Lexer | `unrecognized-character` | error | `@` |
 | Lexer | `unterminated-string` / `unterminated-comment` / `unterminated-character-literal` / `invalid-character-literal` | error | `"hello` |
 | Parser | `unexpected-token` | error | `x: integer = ;` |
 | Parser | `missing-delimiter` | error | `if (x > 0 {` |
-| Parser | `invalid-assignment-target`، `integer-overflow` | error | `1 = x;` |
-| Semantic | `undefined-symbol` | error | متغیر اعلان‌نشده |
-| Semantic | `use-before-declaration` | error | فراخوانی تابعی که پایین‌تر و بدون پروتوتایپ اعلان شده |
+| Parser | `invalid-assignment-target`, `integer-overflow` | error | `1 = x;` |
+| Semantic | `undefined-symbol` | error | an undeclared variable |
+| Semantic | `use-before-declaration` | error | calling a function declared further down without a prototype |
 | Semantic | `type-mismatch` | error | `x: integer = "hi";` |
 | Semantic | `argument-type-mismatch` | error | `writechar(65)` |
-| Semantic | `wrong-argument-count` | error | `foo(1, 2)` برای تابع یک‌پارامتری |
-| Semantic | `return-type-mismatch` | error | تابع integer که boolean برمی‌گرداند |
-| Semantic | `duplicate-declaration` / `conflicting-declaration` / `redefinition` | error | دو `x` در یک حوزه |
-| Semantic | `invalid-operand`، `condition-not-boolean`، `not-a-function`، `function-as-value`، `not-an-array`، `index-not-integer`، `array-assignment`، `initializer-mismatch`، `invalid-array-size`، `invalid-return-type`، `invalid-print-argument`، `non-constant-initializer`، `nested-function`، `main-signature` | error | |
-| Semantic | `shadowed-declaration` | warning | `x` درونی `x` بیرونی را می‌پوشاند |
-| Semantic | `use-before-init` | warning | خواندن `x` پیش از مقداردهی |
-| Semantic | `missing-return`، `index-out-of-bounds` | warning | |
-| Semantic | `unused-variable` / `unused-parameter` | info | اعلان‌شده ولی هرگز خوانده‌نشده |
+| Semantic | `wrong-argument-count` | error | `foo(1, 2)` for a one-parameter function |
+| Semantic | `return-type-mismatch` | error | an integer function that returns a boolean |
+| Semantic | `duplicate-declaration` / `conflicting-declaration` / `redefinition` | error | two `x` in one scope |
+| Semantic | `invalid-operand`, `condition-not-boolean`, `not-a-function`, `function-as-value`, `not-an-array`, `index-not-integer`, `array-assignment`, `initializer-mismatch`, `invalid-array-size`, `invalid-return-type`, `invalid-print-argument`, `non-constant-initializer`, `nested-function`, `main-signature` | error | |
+| Semantic | `shadowed-declaration` | warning | an inner `x` hides an outer `x` |
+| Semantic | `use-before-init` | warning | reading `x` before it has a value |
+| Semantic | `missing-return`, `index-out-of-bounds` | warning | |
+| Semantic | `unused-variable` / `unused-parameter` | info | declared but never read |
 
-کد خروج برنامه: `0` بدون خطا (هشدار و info اثری ندارند)، `1` وجود خطا، `2` خطای استفاده. `--hover` و `--complete` چون
-پرس‌وجوی ویرایشگرند همیشه `0` برمی‌گردانند مگر همراه `--check` اجرا شوند.
+Exit status: `0` no errors (warnings and infos do not count), `1` errors found, `2` usage error. `--hover` and
+`--complete` are editor queries and always return `0` unless run together with `--check`.
 
-## ۹. فرض‌ها و تصمیم‌های طراحی (جاهایی که مشخصات زبان صریح نیست)
+## 9. Assumptions and design decisions (where the language specification is not explicit)
 
-* **ارجاع پیشرو:** اعلان قبل از استفاده (مثل C)؛ پروتوتایپ راه مجاز است؛ `--allow-forward-calls` برای حالت آسان‌گیر.
-* **مقایسه‌ها:** طبق بخش ۷٫۳ کتاب، `< <= > >=` فقط روی integer و `== !=` روی هر نوع هم‌نوع به‌جز void/array/function
-  (پس `"a" == "b"` و `'a' != 'b'` مجازند).
-* **رشته‌ها:** نوع مستقل‌اند، نه آرایه‌ی char؛ پس `s[0]` خطاست. متغیر رشته‌ای می‌تواند دوباره مقدار بگیرد.
-* **آرایه‌ها:** اندازه‌ی ثابت؛ انتساب کل آرایه و مقایسه‌ی آرایه‌ها ممنوع؛ ارسال به پارامتر `array []` با هر اندازه مجاز.
-* **حوزه‌ی پارامترها:** همان حوزه‌ی بدنه‌ی تابع (مثل C).
-* **متغیرهای سراسری بدون مقدار اولیه** صفر فرض می‌شوند؛ متغیرهای محلی اسکالر بدون مقدار اولیه «مقداردهی‌نشده»‌اند.
+* **Forward references:** declaration before use (as in C); a prototype is the legal way; `--allow-forward-calls` for a
+  lenient mode.
+* **Comparisons:** per textbook section 7.3, `< <= > >=` only on integers and `== !=` on any two values of the same
+  type except void/array/function (so `"a" == "b"` and `'a' != 'b'` are allowed).
+* **Strings:** a type of their own, not arrays of char; so `s[0]` is an error. A string variable can be assigned a new
+  value.
+* **Arrays:** fixed size; assigning or comparing whole arrays is not allowed; passing to an `array []` parameter of any
+  size is allowed.
+* **Parameter scope:** the same scope as the function body (as in C).
+* **Global variables without an initializer** are assumed to be zero; local scalar variables without an initializer
+  are *uninitialized*.
 
-## ۱۰. محدودیت‌ها
+## 10. Limitations
 
-* اگر خود سرآیند یک تابع آن‌قدر خراب باشد که پارسر کل اعلان را دور بریزد (`ErrorStmt`)، نمادهای آن تابع ثبت نمی‌شوند.
-  پارسر برای پارامترها بازیابی محلی دارد، پس در عمل این حالت کم پیش می‌آید.
-* تحلیل مقداردهی برای عناصر آرایه انجام نمی‌شود (آرایه‌ها کلاً با صفر پر می‌شوند).
-* `&&` و `||`: انتساب‌های داخل عملوند دوم برای تحلیل مقداردهی محافظه‌کارانه نادیده گرفته می‌شوند (ممکن است اجرا نشوند).
-* موتور تکمیل، نوع مورد انتظار را در عبارت‌های پیچیده فقط از نزدیک‌ترین عملگر یا پرانتز می‌گیرد.
+* If the header of a function is so broken that the parser discards the whole declaration (`ErrorStmt`), the symbols
+  of that function are not recorded. The parser has local recovery for parameters, so in practice this is rare.
+* Initialization is not tracked for individual array elements (arrays are filled with zeros as a whole).
+* `&&` and `||`: assignments inside the second operand are conservatively ignored by the initialization analysis
+  (they might not execute).
+* In complex expressions the completion engine takes the expected type only from the nearest operator or parenthesis.
 
-## ۱۱. تست‌ها
+## 11. Tests
 
-`make test` همه‌ی تست‌های فاز اول و دوم را اجرا می‌کند (۴۰۰ بررسی). تست‌های فاز دوم شامل: ساختار جدول نمادها و حوزه‌ها
-(نمونه‌های ۱ تا ۳ صورت پروژه)، ادغام پروتوتایپ و تعریف، ارجاع پیشرو، shadowing و اعلان تکراری، بیش از ۳۰ مورد خطای نوع که
-هر کدام باید **دقیقاً یک** خطا بدهند (برای اطمینان از نبودِ خطای زنجیره‌ای)، برنامه‌های معتبر که نباید هیچ خطایی بدهند، تحلیل
-جریان، قالب متنی و JSON پیام‌ها، همه‌ی زمینه‌های تکمیل خودکار (از جمله نمونه‌ی ۵)، hover، و ۲۰۰۰ ورودی تصادفی (fuzz) که
-تحلیلگر و IntelliSense نباید رویشان کرش کنند. کل مجموعه با AddressSanitizer و UBSan هم بدون خطا اجرا شده است.
+`make test` runs all phase 1 and phase 2 tests (400 checks). The phase 2 tests cover: the structure of the symbol
+table and scopes (examples 1 to 3 of the handout), merging of prototypes and definitions, forward references,
+shadowing and duplicate declarations, more than 30 type errors that must each produce **exactly one** error (to make
+sure there are no cascading errors), valid programs that must produce no error, flow analysis, the text and JSON
+formats of diagnostics, every completion context (including example 5), hover, and 2000 random (fuzz) inputs on which
+the analyzer and IntelliSense must not crash. The whole suite also runs cleanly under AddressSanitizer and UBSan.
