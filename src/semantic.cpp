@@ -925,6 +925,19 @@ private:
     std::unordered_map<const VarDecl*, TypePtr> varType_;
 };
 
+// Functions that 'main' can never call, directly or indirectly.
+void reportUnreachableFunctions(const CallGraph& cg, DiagnosticEngine& diags) {
+    for (const Symbol* f : cg.unreachableFromEntry()) {
+        bool calledFromDeadCode = !cg.callers(f).empty();
+        const SourceLoc& at = f->hasBody ? f->bodyLoc : f->definitionLoc;
+        diags.report(DiagKind::Semantic, Severity::Warning, at, f->name.size(), "unreachable-function",
+                     calledFromDeadCode
+                         ? "function '" + f->name + "' is never executed: it is only called from functions or code "
+                           "that 'main' never reaches"
+                         : "function '" + f->name + "' is never called from 'main' (directly or indirectly)");
+    }
+}
+
 }  // namespace
 
 std::unique_ptr<SemanticResult> analyze(const Program& program, const std::string& source,
@@ -935,6 +948,8 @@ std::unique_ptr<SemanticResult> analyze(const Program& program, const std::strin
     // Phase 3: path-sensitive checks run on the control-flow graph of each function.
     result->cfgs = buildCfgs(program, result->symbolAt, source);
     for (auto& g : result->cfgs) analyzeFunctionFlow(*g, source, diags);
+    result->callGraph = buildCallGraph(result->table, result->cfgs);
+    reportUnreachableFunctions(result->callGraph, diags);
     return result;
 }
 

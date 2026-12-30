@@ -28,6 +28,7 @@
 #include <unordered_set>
 
 #include "bminor/ast.h"
+#include "bminor/callgraph.h"
 #include "bminor/cfg.h"
 #include "bminor/diagnostics.h"
 #include "bminor/symbol_table.h"
@@ -48,6 +49,8 @@ struct SemanticResult {
     // Phase 3: the control-flow graph of every function definition (source order),
     // with the results of the data-flow analyses stored in each graph.
     std::vector<std::unique_ptr<Cfg>> cfgs;
+    // Phase 3: program-wide call graph built from the call sites of the CFGs.
+    CallGraph callGraph;
 
     const Cfg* cfgOf(const std::string& function) const;
 };
