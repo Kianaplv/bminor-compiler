@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <functional>
 
+#include "bminor/dataflow.h"
+
 namespace bminor {
 
 namespace {
@@ -67,10 +69,6 @@ bool constIntValue(const Expr* e, long long& out) {
     return false;
 }
 
-bool isBoolTrue(const Expr* e) {
-    auto* b = dynamic_cast<const BoolLiteral*>(e);
-    return b && b->value;
-}
 
 // ----------------------------------------------------------------- analyzer
 
@@ -115,22 +113,6 @@ public:
     }
 
 private:
-    // Definite-initialization state: the local variables that have a value on every
-    // path reaching the current point. `unreachable` marks code after a return.
-    struct Flow {
-        std::unordered_set<const Symbol*> init;
-        bool unreachable = false;
-    };
-
-    static Flow merge(const Flow& a, const Flow& b) {
-        if (a.unreachable) return b;
-        if (b.unreachable) return a;
-        Flow out;
-        for (const Symbol* s : a.init)
-            if (b.init.count(s)) out.init.insert(s);
-        return out;
-    }
-
     // ------------------------------------------------------------ diagnostics
 
     std::size_t lengthOf(std::size_t begin, std::size_t end) const {
@@ -358,7 +340,6 @@ private:
         Symbol* fsym = fnSym_[&f];
         curRet_ = ft->ret;
         curFnName_ = f.name;
-        flow_ = Flow{};
         undefinedReported_.clear();
         forwardReported_.clear();
 
@@ -393,11 +374,6 @@ private:
         // (as in C), so `x: integer;` next to a parameter `x` is a redeclaration.
         for (const auto& st : f.body->stmts) checkStmt(st.get());
 
-        if (!flow_.unreachable && !curRet_->isError() && !curRet_->is(Type::Kind::Void)) {
-            diag(Severity::Warning, f.nameLoc, f.name.size(), "missing-return",
-                 "control may reach the end of non-void function '" + f.name +
-                     "' without returning a value of type " + curRet_->str());
-        }
         cur_ = saved;
     }
 
@@ -468,26 +444,16 @@ private:
                             "'; functions may only be declared at the top level");
         } else if (auto* i = dynamic_cast<const IfStmt*>(s)) {
             checkCondition(i->cond.get(), "if");
-            Flow before = flow_;
             checkBranch(i->thenBranch.get(), "if-true branch");
-            Flow afterThen = flow_;
-            flow_ = before;
             if (i->elseBranch) checkBranch(i->elseBranch.get(), "if-false branch");
-            flow_ = merge(afterThen, flow_);
         } else if (auto* w = dynamic_cast<const WhileStmt*>(s)) {
             checkCondition(w->cond.get(), "while");
-            Flow afterCond = flow_;
             checkBranch(w->body.get(), "while body");
-            flow_ = afterCond;   // the body may run zero times
-            if (isBoolTrue(w->cond.get())) flow_.unreachable = true;   // B-Minor has no 'break'
         } else if (auto* fo = dynamic_cast<const ForStmt*>(s)) {
             if (fo->init) checkExpr(fo->init.get());
             if (fo->cond) checkCondition(fo->cond.get(), "for");
-            Flow afterCond = flow_;
             checkBranch(fo->body.get(), "for body");
             if (fo->step) checkExpr(fo->step.get());
-            flow_ = afterCond;
-            if (!fo->cond || isBoolTrue(fo->cond.get())) flow_.unreachable = true;
         } else if (auto* p = dynamic_cast<const PrintStmt*>(s)) {
             for (const auto& a : p->args) {
                 TypePtr t = checkExpr(a.get());
@@ -541,7 +507,6 @@ private:
             error(r, "return-type-mismatch",
                   "non-void function '" + curFnName_ + "' must return a value of type " + curRet_->str());
         }
-        flow_.unreachable = true;
     }
 
     void checkLocalVar(const VarDecl& v) {
@@ -570,7 +535,6 @@ private:
         s->isInitialized = v.init != nullptr || t->is(Type::Kind::Array);
         Symbol* sym = t_.declare(cur_, std::move(s));
         r_.symbolAt[v.nameLoc.offset] = sym;
-        if (sym->isInitialized) flow_.init.insert(sym);
     }
 
     void checkInitializer(const VarDecl& v, const TypePtr& declared) {
@@ -689,20 +653,10 @@ private:
         return best;
     }
 
-    void markRead(Symbol* sym, const Identifier& id) {
-        sym->isUsed = true;
-        if (sym->kind != SymbolKind::Variable || sym->isGlobal() || flow_.unreachable) return;
-        if (flow_.init.count(sym) || warnedUninit_.count(sym)) return;
-        warnedUninit_.insert(sym);
-        Diagnostic& d = diag(Severity::Warning, id.loc, id.name.size(), "use-before-init",
-                             "variable '" + id.name + "' is used before it has been assigned a value");
-        note(d, sym->definitionLoc, "'" + id.name + "' is declared here without an initializer");
-    }
-
-    void markWritten(Symbol* sym) {
-        sym->isInitialized = true;
-        flow_.init.insert(sym);
-    }
+    // Symbol-level usage flags. Path-sensitive facts (use before initialization,
+    // missing return, unreachable code, ...) are computed on the CFG (dataflow.h).
+    static void markRead(Symbol* sym) { sym->isUsed = true; }
+    static void markWritten(Symbol* sym) { sym->isInitialized = true; }
 
     TypePtr checkExpr(const Expr* e) {
         if (!e) return Type::error();
@@ -740,7 +694,7 @@ private:
                         "function '" + id.name + "' cannot be used as a value; call it with " + id.name + "(...)");
             return Type::error();
         }
-        markRead(sym, id);
+        markRead(sym);
         return sym->type;
     }
 
@@ -964,10 +918,8 @@ private:
 
     TypePtr curRet_ = Type::error();
     std::string curFnName_;
-    Flow flow_;
     std::unordered_set<std::string> undefinedReported_;   // per function: report a missing name once
     std::unordered_set<std::string> forwardReported_;
-    std::unordered_set<const Symbol*> warnedUninit_;
     std::unordered_map<const FuncDecl*, TypePtr> fnType_;
     std::unordered_map<const FuncDecl*, Symbol*> fnSym_;
     std::unordered_map<const VarDecl*, TypePtr> varType_;
@@ -980,7 +932,16 @@ std::unique_ptr<SemanticResult> analyze(const Program& program, const std::strin
     auto result = std::make_unique<SemanticResult>();
     result->allowForwardCalls = opts.allowForwardCalls;
     Analyzer(*result, source, diags, opts).run(program);
+    // Phase 3: path-sensitive checks run on the control-flow graph of each function.
+    result->cfgs = buildCfgs(program, result->symbolAt, source);
+    for (auto& g : result->cfgs) analyzeFunctionFlow(*g, source, diags);
     return result;
+}
+
+const Cfg* SemanticResult::cfgOf(const std::string& function) const {
+    for (const auto& g : cfgs)
+        if (g->function == function) return g.get();
+    return nullptr;
 }
 
 }  // namespace bminor

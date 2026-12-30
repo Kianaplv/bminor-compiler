@@ -413,6 +413,28 @@ std::string edgeList(const Cfg& g, const std::vector<int>& edgeIdx, bool outgoin
     return s;
 }
 
+std::string setText(const Cfg& g, const std::vector<bool>& s) {
+    std::string r = "{";
+    bool first = true;
+    for (std::size_t i = 0; i < s.size() && i < g.vars.size(); ++i) {
+        if (!s[i]) continue;
+        r += (first ? "" : ", ") + g.vars[i]->name;
+        first = false;
+    }
+    return r + "}";
+}
+
+std::string setJson(const Cfg& g, const std::vector<bool>& s) {
+    std::string r = "[";
+    bool first = true;
+    for (std::size_t i = 0; i < s.size() && i < g.vars.size(); ++i) {
+        if (!s[i]) continue;
+        r += (first ? "" : ", ") + jsonString(g.vars[i]->name);
+        first = false;
+    }
+    return r + "]";
+}
+
 std::string dotEscape(const std::string& s) {
     std::string r;
     for (char c : s) {
@@ -449,6 +471,10 @@ std::string Cfg::toText() const {
         }
         if (!b.in.empty()) os << "    <- " << edgeList(*this, b.in, false) << "\n";
         if (!b.out.empty()) os << "    -> " << edgeList(*this, b.out, true) << "\n";
+        auto id = static_cast<std::size_t>(b.id);
+        if (b.kind == BasicBlock::Kind::Normal && b.reachable && id < assignedIn.size() && !vars.empty())
+            os << "    definitely assigned: in " << setText(*this, assignedIn[id]) << "  out "
+               << setText(*this, assignedOut[id]) << "\n";
     }
     return os.str();
 }
@@ -496,6 +522,9 @@ std::string Cfg::toJson() const {
                                                                               : "block")
            << ", \"role\": " << jsonString(b.role) << ", \"reachable\": " << (b.reachable ? "true" : "false");
         if (!b.reachable) os << ", \"dead_reason\": " << jsonString(deadReasonName(b.deadReason));
+        if (i < assignedIn.size())
+            os << ", \"assigned_in\": " << setJson(*this, assignedIn[i]) << ", \"assigned_out\": "
+               << setJson(*this, assignedOut[i]);
         os << ", \"elements\": [";
         for (std::size_t j = 0; j < b.elements.size(); ++j) {
             const CfgElement& el = b.elements[j];

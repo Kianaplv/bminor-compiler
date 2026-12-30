@@ -96,6 +96,10 @@ struct Cfg {
     std::vector<CfgEdge> edges;
     std::vector<const Symbol*> vars; // parameters and local variables, in declaration order
 
+    // Results of the data-flow analyses (dataflow.h), indexed by block id and then
+    // by variable index; empty until the analyses have run.
+    std::vector<std::vector<bool>> assignedIn, assignedOut;   // definitely assigned
+
     int varIndex(const Symbol* s) const;   // -1 if not a local of this function
     std::vector<int> successors(int block) const;
     std::vector<int> predecessors(int block) const;

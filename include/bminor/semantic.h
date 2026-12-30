@@ -28,6 +28,7 @@
 #include <unordered_set>
 
 #include "bminor/ast.h"
+#include "bminor/cfg.h"
 #include "bminor/diagnostics.h"
 #include "bminor/symbol_table.h"
 
@@ -44,10 +45,17 @@ struct SemanticResult {
     // Byte offsets of identifier uses that could not be resolved.
     std::unordered_set<std::size_t> undefinedAt;
     bool allowForwardCalls = false;
+    // Phase 3: the control-flow graph of every function definition (source order),
+    // with the results of the data-flow analyses stored in each graph.
+    std::vector<std::unique_ptr<Cfg>> cfgs;
+
+    const Cfg* cfgOf(const std::string& function) const;
 };
 
-// Runs both passes. Never throws; all problems are reported to `diags` and the
-// analysis continues with an error type so that one mistake is reported once.
+// Runs both passes, then builds the CFGs and runs the data-flow analyses on them
+// (use before initialization, missing return, ...). Never throws; all problems
+// are reported to `diags` and the analysis continues with an error type so that
+// one mistake is reported once.
 std::unique_ptr<SemanticResult> analyze(const Program& program, const std::string& source,
                                         DiagnosticEngine& diags, const SemanticOptions& opts = {});
 

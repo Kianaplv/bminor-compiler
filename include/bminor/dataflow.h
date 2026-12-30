@@ -1,0 +1,58 @@
+// dataflow.h - data-flow analyses on the control-flow graph (phase 3).
+//
+// Every analysis is an instance of one iterative fixed-point solver
+// (solveDataflow): facts are bit sets over Cfg::vars, each block has an IN and
+// an OUT set, and the solver re-applies the transfer functions until no set
+// changes. Blocks are visited in reverse post-order (forward problems) or post
+// order (backward problems) so that loops converge in a few passes.
+//
+//   Definite assignment   forward,  meet = intersection, ENTRY = parameters
+//                         (+ arrays, which are zero-filled); other blocks start
+//                         at "all variables" (the top of the lattice)
+//   Possible assignment   forward,  meet = union       (to tell "never assigned"
+//                         from "not assigned on every path" in messages)
+//
+// Results are stored in the Cfg (assignedIn / assignedOut) and reported as
+// diagnostics: use-before-init (warning) and missing-return (warning).
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "bminor/cfg.h"
+#include "bminor/diagnostics.h"
+
+namespace bminor {
+
+using VarSet = std::vector<bool>;
+
+struct DataflowProblem {
+    enum class Direction { Forward, Backward };
+    enum class Meet { Union, Intersection };
+
+    Direction direction = Direction::Forward;
+    Meet meet = Meet::Union;
+    VarSet boundary;   // IN[ENTRY] (forward) or OUT[EXIT] (backward)
+    VarSet initial;    // starting value of every other block
+    // OUT = transfer(block, IN) for forward problems, IN = transfer(block, OUT) for backward ones.
+    std::function<VarSet(const BasicBlock&, const VarSet&)> transfer;
+};
+
+struct DataflowSolution {
+    std::vector<VarSet> in, out;   // indexed by block id
+    int iterations = 0;            // passes over the blocks until the fixed point
+};
+
+// Generic iterative solver. Predecessors/successors that are unreachable from
+// ENTRY take part like any other block (they keep their initial value).
+DataflowSolution solveDataflow(const Cfg& g, const DataflowProblem& p);
+
+// Runs every analysis on `g`, stores the results in it and reports diagnostics.
+// `source` is used for diagnostic lengths.
+void analyzeFunctionFlow(Cfg& g, const std::string& source, DiagnosticEngine& diags);
+
+// Convenience: the names of the variables in a set, e.g. "{n, x}".
+std::string varSetString(const Cfg& g, const VarSet& s);
+
+}  // namespace bminor
