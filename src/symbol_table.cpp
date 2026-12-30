@@ -17,6 +17,16 @@ const char* symbolKindName(SymbolKind k) {
     return "?";
 }
 
+const char* refKindName(RefKind k) {
+    switch (k) {
+        case RefKind::Read: return "read";
+        case RefKind::Write: return "write";
+        case RefKind::ReadWrite: return "read-write";
+        case RefKind::Call: return "call";
+    }
+    return "?";
+}
+
 // ------------------------------------------------------------------ Symbol
 
 bool Symbol::isGlobal() const { return scope && scope->kind == Scope::Kind::Global; }
@@ -191,6 +201,9 @@ void scopeJson(const Scope& sc, int indent, std::ostream& os) {
            << ", \"scope\": " << jsonString(sc.title())
            << ", \"definition_loc\": " << jsonLoc(s.definitionLoc) << ", \"references\": [";
         for (std::size_t r = 0; r < s.references.size(); ++r) os << (r ? ", " : "") << jsonLoc(s.references[r]);
+        os << "], \"reference_kinds\": [";
+        for (std::size_t r = 0; r < s.referenceKinds.size(); ++r)
+            os << (r ? ", " : "") << jsonString(refKindName(s.referenceKinds[r]));
         os << "], \"signature\": ";
         if (s.kind == SymbolKind::Function && s.type && s.type->kind == Type::Kind::Function) {
             os << "{\"parameters\": [";

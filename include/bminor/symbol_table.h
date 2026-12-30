@@ -28,6 +28,14 @@ struct Scope;
 enum class SymbolKind { Variable, Parameter, Function };
 const char* symbolKindName(SymbolKind k);   // "variable", "parameter", "function"
 
+// How a reference accesses its symbol.
+//   Read      x + 1, print x, f(x)
+//   Write     x = 3            (the target of an assignment)
+//   ReadWrite x++, x--         (reads the old value and stores a new one)
+//   Call      f(...)           (the callee name of a call)
+enum class RefKind { Read, Write, ReadWrite, Call };
+const char* refKindName(RefKind k);         // "read", "write", "read-write", "call"
+
 struct Symbol {
     std::string name;
     SymbolKind kind = SymbolKind::Variable;
@@ -35,6 +43,7 @@ struct Symbol {
     Scope* scope = nullptr;             // enclosing scope
     SourceLoc definitionLoc;            // name token of the FIRST declaration (prototype or definition)
     std::vector<SourceLoc> references;  // every use of the name that resolves to this symbol
+    std::vector<RefKind> referenceKinds;  // access kind of each reference (same order as references)
     bool isInitialized = false;         // has a value before being read (initializer, assignment, ...)
     bool isUsed = false;                // read anywhere (assignment targets do not count)
 

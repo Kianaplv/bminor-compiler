@@ -95,10 +95,22 @@ public:
         }
         checkMain();
         reportUnused();
-        // references in source order (a for-loop step is checked after the body)
+        // references in source order (a for-loop step is checked after the body);
+        // the access kinds are permuted together with their locations
         for (const auto& sym : t_.symbols()) {
-            std::stable_sort(sym->references.begin(), sym->references.end(),
-                             [](const SourceLoc& x, const SourceLoc& y) { return x.offset < y.offset; });
+            std::vector<std::size_t> idx(sym->references.size());
+            for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+            std::stable_sort(idx.begin(), idx.end(), [&](std::size_t x, std::size_t y) {
+                return sym->references[x].offset < sym->references[y].offset;
+            });
+            std::vector<SourceLoc> locs;
+            std::vector<RefKind> kinds;
+            for (std::size_t i : idx) {
+                locs.push_back(sym->references[i]);
+                kinds.push_back(sym->referenceKinds[i]);
+            }
+            sym->references = std::move(locs);
+            sym->referenceKinds = std::move(kinds);
         }
     }
 
@@ -630,9 +642,10 @@ private:
 
     // ----------------------------------------------------------- expressions
 
-    // Binds an identifier to its declaration (records the reference). Reports
-    // undefined names and uses that come before the declaration.
-    Symbol* resolve(const Identifier& id) {
+    // Binds an identifier to its declaration (records the reference and how it
+    // accesses the symbol). Reports undefined names and uses that come before the
+    // declaration.
+    Symbol* resolve(const Identifier& id, RefKind kind = RefKind::Read) {
         Symbol* sym = t_.lookup(cur_, id.name);
         if (!sym) {
             r_.undefinedAt.insert(id.loc.offset);
@@ -655,6 +668,7 @@ private:
             }
         }
         sym->references.push_back(id.loc);
+        sym->referenceKinds.push_back(kind);
         r_.symbolAt[id.loc.offset] = sym;
         id.type = sym->type;
         return sym;
@@ -815,7 +829,12 @@ private:
         }
         if (id) {
             if (Symbol* s = t_.lookup(cur_, id->name)) {
-                if (s->kind != SymbolKind::Function) markWritten(s);
+                if (s->kind != SymbolKind::Function) {
+                    markWritten(s);
+                    // the operand was recorded as a read; ++/-- also writes it
+                    if (!s->references.empty() && s->references.back().offset == id->loc.offset)
+                        s->referenceKinds.back() = RefKind::ReadWrite;
+                }
             }
         }
         return bad || t->isError() ? Type::error() : Type::integer();
@@ -826,7 +845,7 @@ private:
         Symbol* written = nullptr;
         std::string what;
         if (auto* id = dynamic_cast<const Identifier*>(a.target.get())) {
-            Symbol* sym = resolve(*id);   // a write, not a read: no use/initialization check
+            Symbol* sym = resolve(*id, RefKind::Write);   // a write, not a read: no use/initialization check
             if (sym) {
                 if (sym->kind == SymbolKind::Function) {
                     sym->isUsed = true;
@@ -872,7 +891,7 @@ private:
             checkArgs();
             return Type::error();
         }
-        Symbol* fn = resolve(*id);
+        Symbol* fn = resolve(*id, RefKind::Call);
         std::vector<TypePtr> args = checkArgs();
         if (!fn) return Type::error();
         if (fn->kind != SymbolKind::Function) {
