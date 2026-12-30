@@ -215,30 +215,8 @@ DataflowSolution livenessAnalysis(const Cfg& g) {
     return solveDataflow(g, p);
 }
 
-// A write whose value is never read: the variable is not live right after it.
-// Variables that are never read at all get the "unused variable" message instead.
-void reportDeadAssignments(const Cfg& g, const DataflowSolution& live, DiagnosticEngine& diags) {
-    std::vector<const VarAccess*> dead;
-    for (const auto& b : g.blocks) {
-        if (!b.reachable || b.kind != BasicBlock::Kind::Normal) continue;
-        VarSet cur = live.out[static_cast<std::size_t>(b.id)];
-        for (auto el = b.elements.rbegin(); el != b.elements.rend(); ++el) {
-            for (auto a = el->accesses.rbegin(); a != el->accesses.rend(); ++a) {
-                int v = g.varIndex(a->var);
-                if (v < 0) continue;
-                auto vi = static_cast<std::size_t>(v);
-                if (a->isDef()) {
-                    if (!cur[vi] && a->var->isUsed && tracksInit(a->var)) dead.push_back(&*a);
-                    cur[vi] = false;
-                } else {
-                    cur[vi] = true;
-                }
-            }
-        }
-    }
-    std::sort(dead.begin(), dead.end(),
-              [](const VarAccess* x, const VarAccess* y) { return x->loc.offset < y->loc.offset; });
-    for (const VarAccess* a : dead) {
+void reportDeadAssignments(const Cfg& g, DiagnosticEngine& diags) {
+    for (const VarAccess* a : findDeadAssignments(g)) {
         std::string what = a->how == VarAccess::How::Init        ? "the initial value of '" + a->var->name + "'"
                            : a->how == VarAccess::How::Increment ? "the value stored by '" + a->var->name + "' ++/--"
                                                                  : "the value assigned to '" + a->var->name + "'";
@@ -258,15 +236,7 @@ bool onlyForStep(const BasicBlock& b) {
 void reportUnreachableCode(const Cfg& g, const std::string& source, DiagnosticEngine& diags) {
     for (const auto& b : g.blocks) {
         if (b.reachable || b.kind != BasicBlock::Kind::Normal || b.elements.empty() || onlyForStep(b)) continue;
-        // Report only the first block of each dead region: blocks are numbered in
-        // source order, so a later block of the same region has an unreachable
-        // predecessor with a smaller id.
-        bool regionHead = true;
-        for (int p : g.predecessors(b.id)) {
-            const BasicBlock& pb = g.blocks[static_cast<std::size_t>(p)];
-            if (!pb.reachable && pb.kind == BasicBlock::Kind::Normal && pb.id < b.id) regionHead = false;
-        }
-        if (!regionHead) continue;
+        if (!isDeadRegionHead(g, b)) continue;   // one message per dead region
         const CfgElement& first = b.elements.front();
         const Node* span = first.stmt ? static_cast<const Node*>(first.stmt) : first.node;
         std::size_t end = std::min(span->endOffset, source.size());
@@ -284,6 +254,60 @@ void reportUnreachableCode(const Cfg& g, const std::string& source, DiagnosticEn
 
 }  // namespace
 
+std::vector<const VarAccess*> findDeadAssignments(const Cfg& g) {
+    std::vector<const VarAccess*> dead;
+    if (g.liveOut.size() != g.blocks.size()) return dead;
+    for (const auto& b : g.blocks) {
+        if (!b.reachable || b.kind != BasicBlock::Kind::Normal) continue;
+        VarSet cur = g.liveOut[static_cast<std::size_t>(b.id)];
+        for (auto el = b.elements.rbegin(); el != b.elements.rend(); ++el) {
+            for (auto a = el->accesses.rbegin(); a != el->accesses.rend(); ++a) {
+                int v = g.varIndex(a->var);
+                if (v < 0) continue;
+                auto vi = static_cast<std::size_t>(v);
+                if (a->isDef()) {
+                    if (!cur[vi] && a->var->isUsed && tracksInit(a->var)) dead.push_back(&*a);
+                    cur[vi] = false;
+                } else {
+                    cur[vi] = true;
+                }
+            }
+        }
+    }
+    std::sort(dead.begin(), dead.end(),
+              [](const VarAccess* x, const VarAccess* y) { return x->loc.offset < y->loc.offset; });
+    return dead;
+}
+
+// Blocks are numbered in source order, so a later block of a dead region has an
+// unreachable predecessor with a smaller id; the head has none.
+bool isDeadRegionHead(const Cfg& g, const BasicBlock& b) {
+    if (b.reachable || b.kind != BasicBlock::Kind::Normal) return false;
+    for (int p : g.predecessors(b.id)) {
+        const BasicBlock& pb = g.blocks[static_cast<std::size_t>(p)];
+        if (!pb.reachable && pb.kind == BasicBlock::Kind::Normal && pb.id < b.id) return false;
+    }
+    return true;
+}
+
+std::vector<BasicBlock::DeadReason> deadRegionReasons(const Cfg& g) {
+    std::vector<BasicBlock::DeadReason> r(g.blocks.size(), BasicBlock::DeadReason::None);
+    for (const auto& b : g.blocks) {   // ids are increasing, so heads come first
+        if (b.reachable || b.kind != BasicBlock::Kind::Normal) continue;
+        if (isDeadRegionHead(g, b)) {
+            r[static_cast<std::size_t>(b.id)] = b.deadReason;
+            continue;
+        }
+        int best = -1;
+        for (int p : g.predecessors(b.id)) {
+            const BasicBlock& pb = g.blocks[static_cast<std::size_t>(p)];
+            if (!pb.reachable && pb.kind == BasicBlock::Kind::Normal && pb.id < b.id && (best < 0 || p < best)) best = p;
+        }
+        if (best >= 0) r[static_cast<std::size_t>(b.id)] = r[static_cast<std::size_t>(best)];
+    }
+    return r;
+}
+
 void analyzeFunctionFlow(Cfg& g, const std::string& source, DiagnosticEngine& diags) {
     DataflowSolution must = assignmentAnalysis(g, DataflowProblem::Meet::Intersection);
     DataflowSolution may = assignmentAnalysis(g, DataflowProblem::Meet::Union);
@@ -294,7 +318,7 @@ void analyzeFunctionFlow(Cfg& g, const std::string& source, DiagnosticEngine& di
     g.liveOut = live.out;
     reportUninitializedUses(g, must, may, diags);
     reportMissingReturn(g, diags);
-    reportDeadAssignments(g, live, diags);
+    reportDeadAssignments(g, diags);
     reportUnreachableCode(g, source, diags);
 }
 

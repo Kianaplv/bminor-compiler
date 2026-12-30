@@ -61,6 +61,18 @@ DataflowSolution solveDataflow(const Cfg& g, const DataflowProblem& p);
 // `source` is used for diagnostic lengths.
 void analyzeFunctionFlow(Cfg& g, const std::string& source, DiagnosticEngine& diags);
 
+// Writes (assignments, initializers, ++/--) in reachable code whose value no path
+// ever reads, in source order. Needs the liveness results stored in `g`.
+// Variables that are never read at all are left out (they are "unused" instead).
+std::vector<const VarAccess*> findDeadAssignments(const Cfg& g);
+
+// The reason a dead region of the CFG cannot run, for every unreachable block:
+// the reason recorded at the head of its region (after return / after an
+// endless loop / no path), propagated to the blocks that follow it.
+std::vector<BasicBlock::DeadReason> deadRegionReasons(const Cfg& g);
+// True if `b` is the first block of its dead region.
+bool isDeadRegionHead(const Cfg& g, const BasicBlock& b);
+
 // Convenience: the names of the variables in a set, e.g. "{n, x}".
 std::string varSetString(const Cfg& g, const VarSet& s);
 
