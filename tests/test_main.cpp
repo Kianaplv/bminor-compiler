@@ -488,6 +488,7 @@ static void testHighlighter() {
 }
 
 void runPhase2Tests();   // tests/test_semantic.cpp
+void runPhase3AnalysisTests();   // tests/test_analysis.cpp
 
 int main() {
     testLexer();
@@ -496,6 +497,7 @@ int main() {
     testFuzz();
     testHighlighter();
     runPhase2Tests();
+    runPhase3AnalysisTests();
     std::cout << (g_checks - g_failed) << "/" << g_checks << " checks passed\n";
     return g_failed == 0 ? 0 : 1;
 }

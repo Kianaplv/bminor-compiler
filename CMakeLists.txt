@@ -19,7 +19,7 @@ endif()
 add_executable(bminor src/main.cpp)
 target_link_libraries(bminor bminor_core)
 
-add_executable(run_tests tests/test_main.cpp tests/test_semantic.cpp)
+add_executable(run_tests tests/test_main.cpp tests/test_semantic.cpp tests/test_analysis.cpp)
 target_link_libraries(run_tests bminor_core)
 
 add_executable(ll1check tools/ll1check.cpp)
