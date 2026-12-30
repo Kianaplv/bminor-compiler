@@ -99,6 +99,7 @@ struct Cfg {
     // Results of the data-flow analyses (dataflow.h), indexed by block id and then
     // by variable index; empty until the analyses have run.
     std::vector<std::vector<bool>> assignedIn, assignedOut;   // definitely assigned
+    std::vector<std::vector<bool>> liveIn, liveOut;           // live variables
 
     int varIndex(const Symbol* s) const;   // -1 if not a local of this function
     std::vector<int> successors(int block) const;

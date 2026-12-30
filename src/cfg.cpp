@@ -475,6 +475,9 @@ std::string Cfg::toText() const {
         if (b.kind == BasicBlock::Kind::Normal && b.reachable && id < assignedIn.size() && !vars.empty())
             os << "    definitely assigned: in " << setText(*this, assignedIn[id]) << "  out "
                << setText(*this, assignedOut[id]) << "\n";
+        if (b.kind == BasicBlock::Kind::Normal && b.reachable && id < liveIn.size() && !vars.empty())
+            os << "    live:                in " << setText(*this, liveIn[id]) << "  out " << setText(*this, liveOut[id])
+               << "\n";
     }
     return os.str();
 }
@@ -525,6 +528,8 @@ std::string Cfg::toJson() const {
         if (i < assignedIn.size())
             os << ", \"assigned_in\": " << setJson(*this, assignedIn[i]) << ", \"assigned_out\": "
                << setJson(*this, assignedOut[i]);
+        if (i < liveIn.size())
+            os << ", \"live_in\": " << setJson(*this, liveIn[i]) << ", \"live_out\": " << setJson(*this, liveOut[i]);
         os << ", \"elements\": [";
         for (std::size_t j = 0; j < b.elements.size(); ++j) {
             const CfgElement& el = b.elements[j];

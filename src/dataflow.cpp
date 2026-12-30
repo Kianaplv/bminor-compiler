@@ -193,16 +193,109 @@ void reportMissingReturn(const Cfg& g, DiagnosticEngine& diags) {
     }
 }
 
+// ------------------------------------------------------------- live variables
+
+DataflowSolution livenessAnalysis(const Cfg& g) {
+    const std::size_t nv = g.vars.size();
+    DataflowProblem p;
+    p.direction = DataflowProblem::Direction::Backward;
+    p.meet = DataflowProblem::Meet::Union;
+    p.boundary.assign(nv, false);   // locals are dead when the function returns
+    p.initial.assign(nv, false);
+    p.transfer = [&g](const BasicBlock& b, const VarSet& out) {
+        VarSet live = out;
+        for (auto el = b.elements.rbegin(); el != b.elements.rend(); ++el) {
+            for (auto a = el->accesses.rbegin(); a != el->accesses.rend(); ++a) {
+                int v = g.varIndex(a->var);
+                if (v >= 0) live[static_cast<std::size_t>(v)] = !a->isDef();
+            }
+        }
+        return live;
+    };
+    return solveDataflow(g, p);
+}
+
+// A write whose value is never read: the variable is not live right after it.
+// Variables that are never read at all get the "unused variable" message instead.
+void reportDeadAssignments(const Cfg& g, const DataflowSolution& live, DiagnosticEngine& diags) {
+    std::vector<const VarAccess*> dead;
+    for (const auto& b : g.blocks) {
+        if (!b.reachable || b.kind != BasicBlock::Kind::Normal) continue;
+        VarSet cur = live.out[static_cast<std::size_t>(b.id)];
+        for (auto el = b.elements.rbegin(); el != b.elements.rend(); ++el) {
+            for (auto a = el->accesses.rbegin(); a != el->accesses.rend(); ++a) {
+                int v = g.varIndex(a->var);
+                if (v < 0) continue;
+                auto vi = static_cast<std::size_t>(v);
+                if (a->isDef()) {
+                    if (!cur[vi] && a->var->isUsed && tracksInit(a->var)) dead.push_back(&*a);
+                    cur[vi] = false;
+                } else {
+                    cur[vi] = true;
+                }
+            }
+        }
+    }
+    std::sort(dead.begin(), dead.end(),
+              [](const VarAccess* x, const VarAccess* y) { return x->loc.offset < y->loc.offset; });
+    for (const VarAccess* a : dead) {
+        std::string what = a->how == VarAccess::How::Init        ? "the initial value of '" + a->var->name + "'"
+                           : a->how == VarAccess::How::Increment ? "the value stored by '" + a->var->name + "' ++/--"
+                                                                 : "the value assigned to '" + a->var->name + "'";
+        diags.report(DiagKind::Semantic, Severity::Warning, a->loc, a->length, "dead-assignment",
+                     what + " is never read (it is overwritten or the function ends before any use)");
+    }
+}
+
+// ------------------------------------------------------------ unreachable code
+
+bool onlyForStep(const BasicBlock& b) {
+    for (const auto& el : b.elements)
+        if (el.kind != CfgElement::Kind::ForStep) return false;
+    return true;
+}
+
+void reportUnreachableCode(const Cfg& g, const std::string& source, DiagnosticEngine& diags) {
+    for (const auto& b : g.blocks) {
+        if (b.reachable || b.kind != BasicBlock::Kind::Normal || b.elements.empty() || onlyForStep(b)) continue;
+        // Report only the first block of each dead region: blocks are numbered in
+        // source order, so a later block of the same region has an unreachable
+        // predecessor with a smaller id.
+        bool regionHead = true;
+        for (int p : g.predecessors(b.id)) {
+            const BasicBlock& pb = g.blocks[static_cast<std::size_t>(p)];
+            if (!pb.reachable && pb.kind == BasicBlock::Kind::Normal && pb.id < b.id) regionHead = false;
+        }
+        if (!regionHead) continue;
+        const CfgElement& first = b.elements.front();
+        const Node* span = first.stmt ? static_cast<const Node*>(first.stmt) : first.node;
+        std::size_t end = std::min(span->endOffset, source.size());
+        std::size_t len = end > span->loc.offset ? static_cast<std::size_t>(utf8Length(source.substr(span->loc.offset, end - span->loc.offset))) : 1;
+        std::string why;
+        switch (b.deadReason) {
+            case BasicBlock::DeadReason::AfterReturn: why = "it follows a 'return' statement"; break;
+            case BasicBlock::DeadReason::AfterInfiniteLoop: why = "the loop before it never terminates"; break;
+            case BasicBlock::DeadReason::None: why = "no path from the start of '" + g.function + "' reaches it"; break;
+        }
+        diags.report(DiagKind::Semantic, Severity::Warning, span->loc, len, "unreachable-code",
+                     "unreachable code: this statement is never executed because " + why);
+    }
+}
+
 }  // namespace
 
 void analyzeFunctionFlow(Cfg& g, const std::string& source, DiagnosticEngine& diags) {
-    (void)source;
     DataflowSolution must = assignmentAnalysis(g, DataflowProblem::Meet::Intersection);
     DataflowSolution may = assignmentAnalysis(g, DataflowProblem::Meet::Union);
+    DataflowSolution live = livenessAnalysis(g);
     g.assignedIn = must.in;
     g.assignedOut = must.out;
+    g.liveIn = live.in;
+    g.liveOut = live.out;
     reportUninitializedUses(g, must, may, diags);
     reportMissingReturn(g, diags);
+    reportDeadAssignments(g, live, diags);
+    reportUnreachableCode(g, source, diags);
 }
 
 }  // namespace bminor

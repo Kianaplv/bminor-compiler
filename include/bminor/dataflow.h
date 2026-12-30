@@ -11,9 +11,18 @@
 //                         at "all variables" (the top of the lattice)
 //   Possible assignment   forward,  meet = union       (to tell "never assigned"
 //                         from "not assigned on every path" in messages)
+//   Live variables        backward, meet = union, OUT[EXIT] = {} ; a read makes a
+//                         variable live, a write kills it
 //
-// Results are stored in the Cfg (assignedIn / assignedOut) and reported as
-// diagnostics: use-before-init (warning) and missing-return (warning).
+// Results are stored in the Cfg (assignedIn/Out, liveIn/Out) and reported as
+// diagnostics:
+//   use-before-init   (warning) a read that is not preceded by a write on every path
+//   missing-return    (warning) EXIT is reachable through a fall-off edge
+//   dead-assignment   (warning) a written value that no path ever reads (the variable
+//                     is dead right after the write)
+//   unreachable-code  (warning) the first statement of every region of blocks that
+//                     no path from ENTRY reaches (after a return, after a loop that
+//                     never ends, ...)
 #pragma once
 
 #include <functional>
